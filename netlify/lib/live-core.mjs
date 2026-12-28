@@ -7,7 +7,6 @@ const MON = { Jan: 1, Feb: 2, Mar: 3, Apr: 4, May: 5, Jun: 6, Jul: 7, Aug: 8, Se
 
 // Games with no source wired up yet. The site falls back to hand entry for these.
 const MANUAL = {
-  xo: "No official page read yet for Powerball Xs & Os. Enter the jackpot by hand.",
   de5: "Delaware Play 5 has a fixed top prize, so there's no jackpot to read.",
 };
 
@@ -205,8 +204,10 @@ async function readNJ(gameName, n, max, page, debug) {
 }
 
 
-// Pennsylvania Treasure Hunt: the PA Lottery's winning-numbers page prints the estimated jackpot in its HTML.
-async function readTreasureHunt(debug) {
+// PA Lottery winning-numbers page: each game's card shows its name (as a picture), "Estimated Jackpot - date",
+// the amount, then a "Buy <game>" link. So a game's jackpot is the last one printed before its Buy link.
+// Treasure Hunt and Powerball Xs & Os are both read from it.
+async function readPA(nameRe, debug, maxOk) {
   const url = "https://www.palottery.pa.gov/winning-numbers";
   const res = { status: "error", source: url };
   try {
@@ -215,21 +216,25 @@ async function readTreasureHunt(debug) {
     if (!r.ok) throw new Error(`The page answered ${r.status}`);
     const text = toText(r.body);
     const f = flat(text);
-    const i = f.search(/Treasure Hunt/i);
-    const seg = i >= 0 ? f.slice(i, i + 300) : "";
-    const m = seg.match(/Estimated Jackpot\s*-?\s*(\d{1,2})\/(\d{1,2})\/(\d{4})\s*\$\s*([\d,]+(?:\.\d+)?)\s*(Million|Thousand)?/i);
+    const b = f.search(new RegExp("Buy\\s+" + nameRe, "i"));
+    const seg = b > 0 ? f.slice(Math.max(0, b - 260), b) : "";
+    const all = [...seg.matchAll(/Estimated Jackpot\s*-?\s*(\d{1,2})\/(\d{1,2})\/(\d{4})\s*\$\s*([\d,]+(?:\.\d+)?)\s*(Million|Thousand)?/gi)];
+    const m = all[all.length - 1];
     if (m) {
       const v = Number(m[4].replace(/,/g, "")) * (m[5] ? (/^m/i.test(m[5]) ? 1e6 : 1e3) : 1);
-      res.jackpot = v >= 1e6 ? `$${+(v / 1e6).toFixed(2)} Million` : `$${Math.round(v).toLocaleString("en-US")}`;
+      if (v > 0 && v <= maxOk) res.jackpot = v >= 1e6 ? `$${+(v / 1e6).toFixed(2)} Million` : `$${Math.round(v).toLocaleString("en-US")}`;
+      else res.error = "The amount read from the PA Lottery page looked wrong, so it was left out.";
     }
     res.status = res.jackpot ? "live" : "error";
-    if (!res.jackpot) res.error = "Couldn't find the Treasure Hunt jackpot on the PA Lottery page.";
-    if (debug) res.debug = { jackpot: seg.slice(0, 300) || snip(text, /Estimated Jackpot/i), length: text.length };
+    if (!res.jackpot && !res.error) res.error = "Couldn't find the jackpot on the PA Lottery page.";
+    if (debug) res.debug = { jackpot: seg || snip(text, /Estimated Jackpot/i), length: text.length };
   } catch (e) {
     res.error = e.name === "AbortError" ? "The PA Lottery took too long to answer." : String(e.message || e).slice(0, 160);
   }
   return res;
 }
+const readTreasureHunt = (debug) => readPA("Treasure\\s+Hunt", debug, 2e6);
+const readXsOs = (debug) => readPA("(?:Powerball\\s+)?Xs\\s*(?:&|and)\\s*Os", debug, 1e8);
 
 // Mega Millions renders its page with JavaScript; its page reads this data service.
 // Falls back to the Texas Lottery's Mega Millions page, which prints the jackpot in the HTML.
@@ -345,13 +350,14 @@ export const READERS = {
   nj6: (debug) => readNJ("Pick 6", 6, 46, NJ6, debug),
   jc5: (debug) => readNJ("Cash 5", 5, 45, JC5, debug),
   th: (debug) => readTreasureHunt(debug),
+  xo: (debug) => readXsOs(debug),
 };
 // Draw days (0 = Sunday) and draw time in Eastern time, from the official game pages.
 const ALL = [0, 1, 2, 3, 4, 5, 6];
 export const SCHED = {
   pb: { days: [1, 3, 6], t: "22:59" }, pbdp: { days: [1, 3, 6], t: "22:59" }, la: { days: [1, 3, 6], t: "23:00" },
   mm: { days: [2, 5], t: "23:00" }, m4l: { days: ALL, t: "23:15" }, nj6: { days: [1, 4, 6], t: "22:57" },
-  jc5: { days: ALL, t: "22:57" }, th: { days: ALL, t: "13:35", noDraw: true },
+  jc5: { days: ALL, t: "22:57" }, th: { days: ALL, t: "13:35", noDraw: true }, xo: { days: [0], t: "22:00", noDraw: true },
 };
 export const WINDOW = 150 * 60 * 1000; // check every minute for up to 2.5 hours after a drawing
 const ET_PARTS = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23", weekday: "short" });

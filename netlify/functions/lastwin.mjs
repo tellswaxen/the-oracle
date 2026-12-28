@@ -72,7 +72,8 @@ async function fromTexas(url, gc) {
 
 // NJ Lottery draw data: the last 100 closed draws, amounts in cents. NJ-only games, so the state is NJ.
 async function fromNJ(gameName, n, max, page) {
-  const url = `https://www.njlottery.com/api/v1/draw-games/draws/page?game-names=${encodeURIComponent(gameName)}&status=CLOSED&size=100`;
+  const now = Date.now();
+  const url = `https://www.njlottery.com/api/v1/draw-games/draws/page?game-names=${encodeURIComponent(gameName)}&status=CLOSED&date-from=${now - (n === 6 ? 240 : 100) * 864e5}&date-to=${now}&size=100`;
   const r = await get(url);
   if (!r.ok) throw new Error(`NJ Lottery answered ${r.status}`);
   const draws = (JSON.parse(r.body).draws || []).slice().sort((a, b) => Number(b.drawTime) - Number(a.drawTime));
