@@ -241,10 +241,10 @@ function render(){dpMigrate();renderVs();renderWelcome();renderScan();renderHot(
 let NP=null,NPLIVE=false,NPLOCK=false;const OWN=LS+'-owner';
 const npOwner=()=>SB.on?SB.owner:!!ownerKey();
 const ownerKey=()=>{try{return localStorage.getItem(OWN)||''}catch(e){return ''}};
-async function loadNick(){if(SB.on){NPLOCK=false;NPLIVE=false;if(sbReady()&&(SB.owner||SB.status==='approved')){const r=await SB.client.from('lp_nick_picks').select('data');NP={picks:r.error?[]:(r.data||[]).map(x=>x.data).filter(Boolean)};NPLIVE=SB.owner}else{NP={picks:[]};NPLOCK=true}renderNick();renderPicks();return}
+async function loadNick(){if(SB.on){NPLOCK=false;NPLIVE=false;if(sbReady()&&(SB.owner||SB.status==='approved')){const r=await SB.client.from('lp_nick_picks').select('data');NP={picks:r.error?[]:(r.data||[]).map(x=>x.data).filter(Boolean)};NPLIVE=SB.owner}else{NP={picks:[]};NPLOCK=true}renderNick();renderPicks();renderNew();return}
  try{const r=await fetch('/api/nicks-picks',{cache:'no-store'});if(!r.ok)throw 0;const j=await r.json();if(!j||!Array.isArray(j.picks))throw 0;NP=j;NPLIVE=true}
  catch(e){NPLIVE=false;try{const r=await fetch('nicks-picks.json',{cache:'no-store'});const j=await r.json();NP=(j&&Array.isArray(j.picks))?j:{picks:[]}}catch(e2){NP={picks:[]}}}
- renderNick();renderPicks();renderMore()}
+ renderNick();renderPicks();renderMore();renderNew()}
 async function npPost(body,key){if(SB.on){if(!SB.owner)throw new Error('Only Nick can share picks.');let r;if(body.action==='add'){const pk=Object.assign({},body.pick,{shared:Date.now()});r=await SB.client.from('lp_nick_picks').upsert({id:String(pk.id).slice(0,40),data:pk})}else if(body.action==='remove'){r=await SB.client.from('lp_nick_picks').delete().eq('id',String(body.id))}else return{ok:true};if(r.error)throw new Error(sbMsg(r.error));await loadNick();return NP}
  const k=key||ownerKey();if(!k)throw new Error('Enter your owner key first, under Oracle Picks owner key at the bottom.');
  let r;try{r=await fetch('/api/nicks-picks',{method:'POST',headers:{'content-type':'application/json','x-owner-key':k},body:JSON.stringify(body)})}catch(e){throw new Error('Could not reach the site. Check your connection.')}
@@ -281,8 +281,8 @@ function renderNick(){const el=$('sNick');if(!el)return;const g=g0();const own=n
  const allDone=G.map(gg=>{const n=NP.picks.filter(x=>npOk(gg,x)).map(x=>npResult(gg,x)).filter(Boolean);return n.length?`${esc(gg.name)}: ${n.length} checked, best ${Math.max(...n.map(r=>r.c.hits))} of ${gg.n}`:''}).filter(Boolean);
  el.innerHTML=`<h2>Oracle Picks</h2><p class="note" style="margin-top:0">Nick's shared picks. Your own are under My Tickets.</p>${picksHtml}<p class="note">Hit big with Oracle Picks? A thank-you to Nick is always welcome. Venmo @Nickeyknoxx</p><h3 style="font-size:18px;margin:18px 0 8px">Oracle Stats</h3>${stats}${vsHtml(g,all.map(x=>({main:x.main,bonus:x.bonus,date:x.draw})),'Oracle Picks vs random luck')}${nickLag(g,all)}${allDone.length>1?`<p class="note">All games: ${allDone.join(' · ')}</p>`:''}${g.id==='pb'&&done.length?'<p class="note">Prize tiers are Powerball base prizes, without Power Play.</p>':''}<p class="msg err" id="npMsg"></p>`}
 function npOwnerHtml(){const k=ownerKey();
- return `<details><summary>Oracle Picks owner key</summary><p class="note">${k?'This phone can share picks to Oracle Picks. New picks you save are shared automatically.':'Only for the site owner. Enter the key once and this phone remembers it.'}</p>
- ${k?`<label class="f" style="display:flex;gap:10px;align-items:center;color:var(--ink)"><input type="checkbox" id="npAuto" ${S.settings.npAuto!==false?'checked':''} style="min-height:0;width:22px;height:22px">Share new picks automatically</label><div class="row"><button class="btn" type="button" data-act="npforget">Forget key on this phone</button></div>`
+ return `<details><summary>Oracle Picks owner key</summary><p class="note">${k?'This phone can share picks to Oracle Picks. Picks only go to Oracle Picks when you turn on Share to Oracle Picks while saving, or tap Share on a pick.':'Only for the site owner. Enter the key once and this phone remembers it.'}</p>
+ ${k?`<label class="f" style="display:flex;gap:10px;align-items:center;color:var(--ink)"><input type="checkbox" id="npAuto" ${S.settings.npRemember?'checked':''} style="min-height:0;width:22px;height:22px">Keep Share to Oracle Picks on between saves</label><div class="row"><button class="btn" type="button" data-act="npforget">Forget key on this phone</button></div>`
  :`<label class="f">Owner key<input id="npKey" type="password" autocomplete="off" maxlength="200"></label><div class="row"><button class="btn" type="button" data-act="npkey">Save key</button></div>`}
  <p class="msg" id="npKeyMsg"></p></details>`}
 // ---------- Hot chart and build-by-adding ----------
@@ -403,7 +403,7 @@ function renderAcct(){const el=$('sAcct');if(!el)return;if(!SB.on){el.innerHTML=
   <label class="f">Email<input id="sbEmail" type="email" autocomplete="email" maxlength="120"></label><label class="f">Password<input id="sbPass" type="password" autocomplete="current-password" maxlength="100"></label>
   <div class="row"><button class="btn pri" type="button" data-act="sbin" ${SB.busy?'disabled':''}>Sign in</button><button class="btn" type="button" data-act="sbup" ${SB.busy?'disabled':''}>Create account</button></div>${err}</details>`;return}
  let acc='';
- if(SB.owner)acc=`<p class="note">You're the owner. You approve who sees Oracle Picks.</p><label class="f" style="display:flex;gap:10px;align-items:center;color:var(--ink)"><input type="checkbox" id="npAuto" ${S.settings.npAuto!==false?'checked':''} style="min-height:0;width:22px;height:22px">Share new picks to Oracle Picks automatically</label>${sbMembersHtml()}`;
+ if(SB.owner)acc=`<p class="note">You're the owner. You approve who sees Oracle Picks.</p><label class="f" style="display:flex;gap:10px;align-items:center;color:var(--ink)"><input type="checkbox" id="npAuto" ${S.settings.npRemember?'checked':''} style="min-height:0;width:22px;height:22px">Keep Share to Oracle Picks on between saves</label>${sbMembersHtml()}`;
  else if(SB.status==='approved')acc=`<p class="note">Nick approved you, so you can see Oracle Picks and Oracle Stats.</p>`;
  else if(SB.status==='pending')acc=`<p class="note">You asked Nick for access to Oracle Picks. It shows here once he approves.</p>`;
  else if(SB.status==='denied')acc=`<p class="note">Oracle Picks isn't open to this account.</p>`;
@@ -575,6 +575,7 @@ function renderNew(){const g=g0();const ed=edOf(g);const from=ed.from&&S.picks[e
  ${from?`<p class="note">Starting from ${esc(pickStr(g,from))}. Saving makes a new pick and keeps the original.</p>`:`<p class="note">${g.kind==='teams'?'Pick 8 teams. Each team has a number, 1 to 32 in alphabetical order of its code, and + and − step through them in that order.':g.kind==='digits'?'Five digits, 0 to 9, in order.':`${g.n} numbers from ${g.min} to ${g.max}${g.bonus?`, plus ${esc(g.bonus.name)} ${g.bonus.min} to ${g.bonus.max}`:''}. Type or use + and −.`}</p>`}
  <div class="ed">${ed.main.map((_,i)=>slotHtml(g,ed,i,false,lbl(i))).join('')}${g.bonus?slotHtml(g,ed,0,true,g.bonus.name):''}</div>
  <label class="f">Label (optional)<input id="ed-${g.id}-name" value="${esc(ed.name||'')}" maxlength="40" placeholder="Like Friday main line"></label>
+ ${npOwner()&&NPLIVE?`<label class="f" style="display:flex;gap:10px;align-items:center;color:var(--ink)"><input type="checkbox" id="npShareNext" ${UI.shareNext?'checked':''} style="min-height:0;width:22px;height:22px">Share to Oracle Picks</label>`:''}
  <div class="row"><button class="btn pri" type="button" data-act="save">${from?'Save as new pick':'Save pick'}</button><button class="btn" type="button" data-act="quick">Quick pick</button><button class="btn" type="button" data-act="clear">${from?'Cancel':'Clear'}</button></div>
  <p class="msg err" id="edMsg"></p>${addBuilderHtml(g)}`}
 function npBtn(p){if(!npOwner()||!NPLIVE)return '';return npHas(p.id)?`<button class="btn sm" type="button" data-act="npunshare">Remove from Oracle Picks</button>`:`<button class="btn sm" type="button" data-act="npshare">Share to Oracle Picks</button>`}
@@ -801,10 +802,10 @@ document.addEventListener('click',async e=>{const t=e.target.closest('button,[da
  if(act==='quick'){quick(g);renderNew();return}
  if(act==='usesug'){const pid=($('patSel')||{}).value;const p=S.picks[pid];if(!p)return;const{rows}=patData(g,p);const sg=buildSuggestion(g,p,rows,t.dataset.k);UI.ed[g.id]={main:sg.main.slice(),bonus:sg.bonus,from:p.id,name:t.dataset.k==='miss'?'Suggested from misses':'Suggested from most drawn'};renderNew();$('sNew').scrollIntoView({behavior:'auto'});return}
  if(act==='clear'){UI.ed[g.id]=blankEd(g);renderNew();return}
- if(act==='save'){const ed=edOf(g);readEd(g,ed);const main=normMain(g,ed.main);const bonus=g.bonus?Number(ed.bonus):null;const err=valid(g,main,bonus);if(err){$('edMsg').textContent=err;return}
+ if(act==='save'){const shEl=$('npShareNext');const doShare=!!(shEl&&shEl.checked);UI.shareNext=S.settings.npRemember?doShare:false;const ed=edOf(g);readEd(g,ed);const main=normMain(g,ed.main);const bonus=g.bonus?Number(ed.bonus):null;const err=valid(g,main,bonus);if(err){$('edMsg').textContent=err;return}
   const dup=picksOf(g).find(p=>JSON.stringify(p.main)===JSON.stringify(g.kind==='teams'?main.slice().sort():main)&&p.bonus==bonus);if(dup){$('edMsg').textContent='You already saved this exact pick.';return}
   const p={id:uid(),game:g.id==='pbdp'?'pb':g.id,dp:(g.id==='pb'||g.id==='pbdp')?true:undefined,main:g.kind==='teams'?main.slice().sort():main,bonus,created:Date.now(),name:(ed.name||'').slice(0,40),from:ed.from||null};
-  S.picks[p.id]=p;writePick(p);UI.ed[g.id]=blankEd(g);render();if(npOwner()&&NPLIVE&&S.settings.npAuto!==false){npShare(g,p).then(()=>{renderNick();renderPicks()}).catch(e=>{const m=$('npMsg');if(m)m.textContent=e.message})}return}
+  S.picks[p.id]=p;writePick(p);UI.ed[g.id]=blankEd(g);render();if(npOwner()&&NPLIVE&&doShare){npShare(g,p).then(()=>{renderNick();renderPicks()}).catch(e=>{const m=$('npMsg');if(m)m.textContent=e.message})}return}
  const card=t.closest('[data-pid]');const pid=card&&card.dataset.pid;const p=pid&&S.picks[pid];
  if(act==='adjust'&&p){UI.ed[g.id]={main:p.main.slice(),bonus:p.bonus,from:p.id,name:p.name||''};UI.confirmDel=null;renderNew();renderPicks();$('sNew').scrollIntoView({behavior:window.matchMedia?.('(prefers-reduced-motion:reduce)')?.matches?'auto':'smooth'});return}
  if(act==='del'&&p){if(UI.confirmDel===pid){delete S.picks[pid];delPick(pid);UI.confirmDel=null;render()}else{UI.confirmDel=pid;renderPicks()}return}
@@ -824,7 +825,7 @@ function readEd(g,ed,inDraw){const pre=inDraw?'ed-d'+g.id:'ed-'+g.id;
  if(g.bonus){const f=$(pre+'-b');if(f){const n=f.value.trim();ed.bonus=n===''?'':Number(n)}}
  if(!inDraw){const nm=$('ed-'+g.id+'-name');if(nm)ed.name=nm.value}}
 document.addEventListener('change',e=>{const t=e.target;const g=g0();
- if(t.id==='npAuto'){S.settings.npAuto=t.checked;try{writeSettings()}catch(e){persist()}return}
+ if(t.id==='npAuto'){S.settings.npRemember=t.checked;if(!t.checked)UI.shareNext=false;try{writeSettings()}catch(e){persist()}return}
  if(t.dataset&&t.dataset.lag){const pp=S.picks[t.dataset.lag];const v=Math.max(0,Math.min(60,parseInt(t.value,10)||0));if(pp){pp.lag=v;writePick(pp);persist();renderPicks()}return}
  if(t.id==='scanFile'){const f=t.files&&t.files[0];t.value='';scanStart(f);return}
  if(t.id==='scanGame'){scanRead();renderScan();return}
