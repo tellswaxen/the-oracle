@@ -159,7 +159,7 @@ export default async () => {
   let store = null;
   try { store = getStore("oracle-lastwin"); } catch (e) { store = null; }
   let cached = null;
-  if (store) { try { cached = await store.get("v1", { type: "json" }); } catch (e) { cached = null; } }
+  if (store) { try { cached = await store.get("v2", { type: "json" }); } catch (e) { cached = null; } }
   const now = Date.now();
   const games = (cached && cached.games) || {};
   const stale = (id) => !games[id] || games[id].status === "searching" || now - (games[id].at || 0) > (games[id].status === "error" ? 30 * 60 * 1000 : TTL);
@@ -184,7 +184,7 @@ export default async () => {
   games.xo = { status: "unavailable", note: "No official winner list for Xs & Os that this site can read yet." };
   games.de5 = { status: "unavailable", note: "Play 5 has a fixed top prize, not a jackpot." };
   const body = { at: now, games };
-  if (store) { try { await store.setJSON("v1", body); } catch (e) {} }
+  if (store) { try { await store.setJSON("v2", body); } catch (e) {} }
   return json(body);
 };
 
