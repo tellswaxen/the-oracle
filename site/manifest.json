@@ -1,0 +1,15 @@
+{
+ "name": "The Oracle",
+ "short_name": "The Oracle",
+ "start_url": "./",
+ "display": "standalone",
+ "background_color": "#4b2577",
+ "theme_color": "#4b2577",
+ "icons": [
+  {
+   "src": "icon.png",
+   "sizes": "512x512",
+   "type": "image/png"
+  }
+ ]
+}
