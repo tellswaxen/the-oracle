@@ -585,9 +585,12 @@ const LIVE_LINK={jc5:'https://www.njlottery.com/',th:'https://www.palottery.pa.g
 const WATCH_NOTE={jc5:'No official video to show here yet, so the button opens the lottery\'s site.',th:'Treasure Hunt isn\'t televised, so there\'s no drawing video. The button opens the Pennsylvania Lottery site.',pb:'Powerball posts each drawing\'s video on its results page after the draw.',pbdp:'Double Play is drawn right after Powerball, and its video goes up on the official site.',la:'Lotto America posts each drawing\'s video on its results page after the draw.',m4l:'Millionaire for Life posts each drawing\'s video on its results page after the draw.',mm:'Mega Millions posts the latest drawing video on its site.',xo:'No official video to show here yet, so the button opens the lottery\'s site.',nj6:'No official video to show here yet, so the button opens the lottery\'s site.',de5:'No official video to show here yet, so the button opens the lottery\'s site.'};
 const hostOf=u=>String(u||'').replace(/^https:\/\//,'').split('/')[0];
 const tmStr=t=>new Date(t).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+function agoMin(t){const m=Math.max(0,Math.round((Date.now()-Number(t))/6e4));return m<1?'just now':m<60?m+' min ago':Math.round(m/60)+' hr ago'}
+// While a drawing's results are pending, look again every minute; otherwise every 10 minutes. Only while the page is open.
+function livePoll(){if(HASC)return;clearTimeout(UI.livePollT);const pend=LIVE&&Object.values(LIVE.games||{}).some(v=>v&&v.pending);UI.livePollT=window.setTimeout(()=>{if(document.visibilityState!=='hidden')liveLoad();else livePoll()},pend?60e3:10*60e3)}
 async function liveLoad(){if(HASC)return;UI.liveBusy=true;renderHero();
  try{const r=await fetch('/api/live');if(!r.ok)throw new Error('http '+r.status);const j=await r.json();if(!j||typeof j.games!=='object')throw new Error('bad');LIVE=j;liveApply(j)}catch(e){LIVE={games:{},failed:true}}
- UI.liveBusy=false;render()}
+ UI.liveBusy=false;render();livePoll()}
 function liveApply(j){for(const[id,v]of Object.entries(j.games||{})){const g=GM[id];if(!g||!v||typeof v!=='object')continue;const gd=gameData(id);const t=Number(v.readAt)||Number(j.at)||Date.now();
  if(typeof v.jackpot==='string'&&v.jackpot.length<60&&!(gd.jpManualAt&&gd.jpManualAt>t)){gd.jackpot=v.jackpot;gd.cash=typeof v.cash==='string'&&v.cash.length<60?v.cash:null;gd.liveAt=t}
  const d=v.draw;const okD=d&&typeof d.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d.date)&&Array.isArray(d.main)&&d.main.length===g.n;
@@ -599,8 +602,9 @@ function liveApply(j){for(const[id,v]of Object.entries(j.games||{})){const g=GM[
 function liveLine(g){if(HASC)return'';if(UI.liveBusy&&!LIVE)return'Checking the official jackpot…';if(!LIVE)return'';
  if(LIVE.failed)return'Couldn\'t reach the live jackpot check. Tap Set jackpot to enter it.';const v=(LIVE.games||{})[g.id];if(!v)return'';const h=hostOf(v.source);const gd=gameData(g.id);
  if(v.status==='manual')return esc(v.error||'');
+ if(v.pending)return`Results for the latest drawing are pending. Checking ${esc(h)} every minute, last checked ${esc(agoMin(v.checkedAt||LIVE.at))}.`;
  if(gd.jpManualAt&&gd.liveAt&&gd.jpManualAt>gd.liveAt)return'Showing the jackpot you set.';
- if(v.status==='live'&&!v.stale)return`Jackpot from ${esc(h)}, checked ${esc(tmStr(v.readAt||LIVE.at))}.`;
+ if(v.status==='live'&&!v.stale)return`Jackpot from ${esc(h)}, updated ${esc(agoMin(v.readAt||LIVE.at))}.`;
  if(v.jackpot)return`Couldn't read ${esc(h)} just now. Showing the jackpot from ${esc(tmStr(v.readAt||LIVE.at))}.`;
  return`Couldn't read the jackpot from ${esc(h||'the official site')}. Tap Set jackpot to enter it.`}
 function renderWatch(){const el=$('sWatch');if(!el)return;if(HASC){el.innerHTML='';return}const g=g0();const gd=gameData(g.id);const link=LIVE_LINK[g.id];const nd=nextDraw(g);
@@ -854,7 +858,7 @@ function renderMore(){const g=g0();const sts=Object.keys(g.ses[0].cut);const de=
  <label class="f">Or paste backup text<input id="bkText" placeholder="Paste here, then tap Restore"></label>
  <div class="row"><button class="btn" type="button" data-act="bkrestore">Restore</button></div><p class="msg" id="bkMsg"></p></details>
  ${HASC?'':(SB.on?'':npOwnerHtml())+sbSetupHtml()}
- <p class="note" style="margin-top:16px">${HASC?'Picks save to your Claude account, so they follow you to any device.':'Draws for Powerball, Double Play, Mega Millions and Millionaire for Life come from New York State open data (data.ny.gov). Jackpots, the latest draw and who won are read from the official lottery sites (Powerball, Mega Millions, NJ Lottery and PA Lottery) at most once an hour. <a href="live.html">Live data check</a>. Build Dec 28, 7:05 PM.'} This app only keeps track of picks. It doesn't buy tickets.</p>`}
+ <p class="note" style="margin-top:16px">${HASC?'Picks save to your Claude account, so they follow you to any device.':'Draws for Powerball, Double Play, Mega Millions and Millionaire for Life come from New York State open data (data.ny.gov). Jackpots, the latest draw and who won are read from the official lottery sites (Powerball, Mega Millions, NJ Lottery and PA Lottery) every minute right after a drawing until results are posted, and every 15 minutes otherwise. <a href="live.html">Live data check</a>. Build Dec 28, 7:15 PM.'} This app only keeps track of picks. It doesn't buy tickets.</p>`}
 
 // ---------- storage (Claude db, private to you) ----------
 let DB=null,UID=null,ready=false;
