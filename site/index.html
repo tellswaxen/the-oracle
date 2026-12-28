@@ -126,6 +126,7 @@ td small{color:var(--mut);font-weight:500}
   <section id="sAcct"></section>
   <section id="sNick"></section>
   <section id="sDraws"></section>
+  <section id="sWin"></section>
   <section id="sNew"></section>
   <section id="sScan"></section>
   <section id="sPicks"></section>
@@ -236,7 +237,7 @@ const sgn=n=>n>0?'+'+n:String(n);
 function dfCls(diff){const a=Math.abs(diff);return a===0?'h':a<=2?'n':''}
 
 // ---------- render ----------
-function render(){dpMigrate();renderVs();renderWelcome();renderScan();renderHot();renderAcct();renderTabs();renderHero();renderNick();renderDraws();renderNew();renderPicks();renderHist();renderPat();renderMore();persist();hotSnap()}
+function render(){dpMigrate();renderWin();renderVs();renderWelcome();renderScan();renderHot();renderAcct();renderTabs();renderHero();renderNick();renderDraws();renderNew();renderPicks();renderHist();renderPat();renderMore();persist();hotSnap()}
 // ---------- Oracle Picks and Oracle Stats (shared list served by the site's /api/nicks-picks function) ----------
 let NP=null,NPLIVE=false,NPLOCK=false;const OWN=LS+'-owner';
 const npOwner=()=>SB.on?SB.owner:!!ownerKey();
@@ -541,6 +542,33 @@ function vsHtml(g,items,title){const rows=items.map(x=>{const d=x.date?draws(g).
  return `${head}<ul class="note" style="margin:6px 0;padding-left:18px"><li>${(obs/k).toFixed(2)} ${word} per pick, where random picks average ${m.E.toFixed(2)} ${tag(v)}</li>${bon}<li>Based on ${k} pick${k>1?'s':''}, each checked against its own draw.${few?' The label needs at least 10.':''}</li></ul>`}
 function renderVs(){const el=$('sVs');if(!el)return;const g=g0();
  el.innerHTML=vsHtml(g,picksOf(g).map(p=>({main:p.main,bonus:p.bonus,date:p.drawDate||null,day:etDay(p.created)})),'You vs random luck')+'<p class="note">Above or below random means the gap is bigger than luck alone would usually give (95% check).</p>'}
+// ---------- Who won: jackpot winners, where they were sold, and big secondary prizes, per draw ----------
+const WIN_SITE={pb:'https://www.powerball.com',pbdp:'https://www.powerball.com',mm:'https://www.megamillions.com',m4l:'https://www.njlottery.com',xo:'https://www.njlottery.com',nj6:'https://www.njlottery.com',la:'https://www.delottery.com',de5:'https://www.delottery.com'};
+const winKey=d=>d.date+'|'+(d.session||'');
+const wStr=(v,n)=>String(v==null?'':v).replace(/\s+/g,' ').trim().slice(0,n);
+function winClean(v){if(!v||typeof v!=='object')return null;const arr=x=>Array.isArray(x)?x.map(y=>wStr(y,80)).filter(Boolean).slice(0,10):[];
+ const tiers=(Array.isArray(v.tiers)?v.tiers:[]).slice(0,8).map(t=>({tier:wStr(t&&t.tier,60),count:Number.isInteger(t&&t.count)?t.count:(t&&/^\d+$/.test(String(t.count))?+t.count:null),where:arr(t&&t.where)})).filter(t=>t.tier);
+ return{jackpotWon:v.jackpotWon===true?true:v.jackpotWon===false?false:null,jackpotWhere:arr(v.jackpotWhere),tiers,sources:arr(v.sources).filter(u=>/^https:\/\/[^\s"'<>]+$/.test(u)).slice(0,4),at:Date.now(),src:v.src==='manual'?'manual':'claude'}}
+function winManualParse(lines){return lines.split(/\n+/).map(l=>l.trim()).filter(Boolean).slice(0,8).map(l=>{const m=l.match(/^(.*?):\s*(\d+)?\s*(?:\((.*)\))?\s*$/);if(!m)return{tier:wStr(l,60),count:null,where:[]};return{tier:wStr(m[1],60),count:m[2]?+m[2]:null,where:(m[3]||'').split(/,\s*/).map(x=>wStr(x,80)).filter(Boolean)}})}
+function renderWin(){const el=$('sWin');if(!el)return;const g=g0();const d=selDraw(g);
+ if(!d){el.innerHTML='';return}const gd=gameData(g.id);const w=(gd.winners||{})[winKey(d)];const busy=UI.winBusy===g.id+winKey(d);
+ const head=`<h2>Who won ${esc(dLabel(d.date))}${d.session?' '+esc(d.session):''}</h2>`;
+ if(UI.winEdit===g.id+winKey(d)){const t=(w&&w.tiers||[]).map(x=>`${x.tier}${x.count!=null?': '+x.count:':'}${x.where.length?' ('+x.where.join(', ')+')':''}`).join('\n');
+  el.innerHTML=`${head}<label class="f">Jackpot<select id="winJ"><option value="">Not known</option><option value="no" ${w&&w.jackpotWon===false?'selected':''}>No jackpot winner</option><option value="yes" ${w&&w.jackpotWon?'selected':''}>Jackpot won</option></select></label>
+  <label class="f">Where the jackpot ticket was sold<input id="winWhere" maxlength="160" placeholder="Like QuickChek, Edison, NJ" value="${esc(w?w.jackpotWhere.join('; '):'')}"></label>
+  <label class="f">Other big prizes, one per line<textarea id="winTiers" rows="4" style="border:1px solid var(--line);border-radius:10px;padding:8px;background:var(--panel)" placeholder="Match 5 $1 Million: 2 (TX, NJ)">${esc(t)}</textarea></label>
+  <div class="row"><button class="btn pri" type="button" data-act="winsave">Save</button><button class="btn" type="button" data-act="wincancel">Cancel</button></div>`;return}
+ let body='';
+ if(w){body+=`<p style="margin:4px 0"><b>Jackpot:</b> ${w.jackpotWon===true?`won${w.jackpotWhere.length?', sold in '+w.jackpotWhere.map(esc).join('; '):', where it was sold isn\'t published yet'}`:w.jackpotWon===false?'no jackpot winner':'not known yet'}</p>`;
+  if(w.tiers.length)body+=`<ul class="note" style="margin:4px 0;padding-left:18px">${w.tiers.map(x=>`<li>${esc(x.tier)}: ${x.count!=null?x.count+' winner'+(x.count===1?'':'s'):'count not published'}${x.where.length?' ('+x.where.map(esc).join(', ')+')':''}</li>`).join('')}</ul>`;
+  else body+='<p class="note">No other big prizes listed.</p>';
+  body+=`<p class="note">${w.src==='manual'?'Entered by hand':'Found by Claude'} ${esc(new Date(w.at).toLocaleString([],{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))}. ${w.sources.length?'Sources: '+w.sources.map(u=>`<a href="${esc(u)}" target="_blank" rel="noopener">${esc(u.replace(/^https:\/\//,'').split('/')[0])}</a>`).join(' '):''}</p>`}
+ else body=`<p class="note">${typeof winFetch==='function'?'Not checked yet.':'Add who won from the official results, or check them at the link below.'}</p>`;
+ const site=WIN_SITE[g.id];
+ el.innerHTML=`${head}${body}<div class="row">${typeof winFetch==='function'?`<button class="btn" type="button" data-act="wincheck" ${busy?'disabled':''}>${busy?'Checking…':w?'Check again':'Check who won'}</button>`:''}<button class="btn" type="button" data-act="winedit">${w?'Edit':'Add who won'}</button></div>
+ ${site?`<p class="note">Official results: <a href="${site}" target="_blank" rel="noopener">${site.replace('https://','')}</a></p>`:''}<p class="msg err" id="winMsg">${esc(UI.winMsg||'')}</p>`}
+function winSave(g){const d=selDraw(g);if(!d)return;const j=($('winJ')||{}).value;const v=winClean({jackpotWon:j==='yes'?true:j==='no'?false:null,jackpotWhere:(($('winWhere')||{}).value||'').split(/;\s*/),tiers:winManualParse(($('winTiers')||{}).value||''),sources:[],src:'manual'});
+ const gd=gameData(g.id);gd.winners=gd.winners||{};gd.winners[winKey(d)]=v;UI.winEdit=null;persist();try{writeGame(g.id)}catch(e){}renderWin()}
 function renderTabs(){$('tabs').innerHTML=G.map(g=>`<button class="tab" role="tab" data-tab="${g.id}" aria-selected="${g.id===S.tab}">${esc(g.name)}</button>`).join('')}
 function g0(){return GM[S.tab]||G[0]}
 function renderHero(){const g=g0();const gd=gameData(g.id);const nd=nextDraw(g);const sts=Object.keys(g.ses[0].cut);const st=stateOf(g);
@@ -773,6 +801,10 @@ document.addEventListener('click',async e=>{const t=e.target.closest('button,[da
  if(t.dataset.step!=null){const inDraw=t.closest('[data-draw]');const ed=inDraw?UI.ed['_draw_'+g.id]:edOf(g);readEd(g,ed,inDraw);const k=t.dataset.step;step(g,ed,k==='b'?0:+k,+t.dataset.dir,k==='b');if(inDraw)renderMore();else renderNew();
   const f=$((inDraw?'ed-d'+g.id:'ed-'+g.id)+'-'+k);if(f)f.focus({preventScroll:true});hotSnap();return}
  const act=t.dataset.act;if(!act)return;
+ if(act==='winedit'){const d=selDraw(g);if(d){UI.winEdit=g.id+winKey(d);UI.winMsg='';renderWin()}return}
+ if(act==='wincancel'){UI.winEdit=null;renderWin();return}
+ if(act==='winsave'){winSave(g);return}
+ if(act==='wincheck'&&typeof winFetch==='function'){const d=selDraw(g);if(!d)return;const k=g.id+winKey(d);UI.winBusy=k;UI.winMsg='';renderWin();try{const v=await winFetch(g,d);if(!v)throw new Error('Nothing came back. Try again, or add it by hand.');const gd=gameData(g.id);gd.winners=gd.winners||{};gd.winners[winKey(d)]=v;persist();try{writeGame(g.id)}catch(e){}}catch(e){UI.winMsg=e&&e.code==='rate_limited'?'Too many checks just now. Try again in a few minutes.':e&&e.code==='not_granted'?'Checking needs your OK in Claude. Tap again to allow.':(e&&e.message)||'Could not check right now.'}UI.winBusy=null;renderWin();return}
  if(act==='weldone'){try{localStorage.setItem(WEL,'1')}catch(e){}renderWelcome();return}
  if(act==='welgo'){const d=$(t.dataset.to);if(d)d.scrollIntoView({behavior:'smooth',block:'start'});return}
  if(act==='scanaddl'){scanRead().lines.push('');renderScan();return}
