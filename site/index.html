@@ -129,6 +129,7 @@ td small{color:var(--mut);font-weight:500}
   <section id="sNew"></section>
   <section id="sScan"></section>
   <section id="sPicks"></section>
+  <section id="sVs"></section>
   <section id="sHot"></section>
   <section id="sHist"></section>
   <section id="sPat"></section>
@@ -235,7 +236,7 @@ const sgn=n=>n>0?'+'+n:String(n);
 function dfCls(diff){const a=Math.abs(diff);return a===0?'h':a<=2?'n':''}
 
 // ---------- render ----------
-function render(){dpMigrate();renderWelcome();renderScan();renderHot();renderAcct();renderTabs();renderHero();renderNick();renderDraws();renderNew();renderPicks();renderHist();renderPat();renderMore();persist();hotSnap()}
+function render(){dpMigrate();renderVs();renderWelcome();renderScan();renderHot();renderAcct();renderTabs();renderHero();renderNick();renderDraws();renderNew();renderPicks();renderHist();renderPat();renderMore();persist();hotSnap()}
 // ---------- Oracle Picks and Oracle Stats (shared list served by the site's /api/nicks-picks function) ----------
 let NP=null,NPLIVE=false,NPLOCK=false;const OWN=LS+'-owner';
 const npOwner=()=>SB.on?SB.owner:!!ownerKey();
@@ -278,7 +279,7 @@ function renderNick(){const el=$('sNick');if(!el)return;const g=g0();const own=n
   ${g.id==='pb'?`<li>Prize tiers hit: ${won}</li>`:''}</ul>`}
  else stats=`<p class="empty">Stats show once a shared pick's draw is in.</p>`;
  const allDone=G.map(gg=>{const n=NP.picks.filter(x=>npOk(gg,x)).map(x=>npResult(gg,x)).filter(Boolean);return n.length?`${esc(gg.name)}: ${n.length} checked, best ${Math.max(...n.map(r=>r.c.hits))} of ${gg.n}`:''}).filter(Boolean);
- el.innerHTML=`<h2>Oracle Picks</h2><p class="note" style="margin-top:0">Nick's shared picks. Your own are under My Tickets.</p>${picksHtml}<p class="note">Hit big with Oracle Picks? A thank-you to Nick is always welcome. Venmo @Nickeyknoxx</p><h3 style="font-size:18px;margin:18px 0 8px">Oracle Stats</h3>${stats}${nickLag(g,all)}${allDone.length>1?`<p class="note">All games: ${allDone.join(' · ')}</p>`:''}${g.id==='pb'&&done.length?'<p class="note">Prize tiers are Powerball base prizes, without Power Play.</p>':''}<p class="msg err" id="npMsg"></p>`}
+ el.innerHTML=`<h2>Oracle Picks</h2><p class="note" style="margin-top:0">Nick's shared picks. Your own are under My Tickets.</p>${picksHtml}<p class="note">Hit big with Oracle Picks? A thank-you to Nick is always welcome. Venmo @Nickeyknoxx</p><h3 style="font-size:18px;margin:18px 0 8px">Oracle Stats</h3>${stats}${vsHtml(g,all.map(x=>({main:x.main,bonus:x.bonus,date:x.draw})),'Oracle Picks vs random luck')}${nickLag(g,all)}${allDone.length>1?`<p class="note">All games: ${allDone.join(' · ')}</p>`:''}${g.id==='pb'&&done.length?'<p class="note">Prize tiers are Powerball base prizes, without Power Play.</p>':''}<p class="msg err" id="npMsg"></p>`}
 function npOwnerHtml(){const k=ownerKey();
  return `<details><summary>Oracle Picks owner key</summary><p class="note">${k?'This phone can share picks to Oracle Picks. New picks you save are shared automatically.':'Only for the site owner. Enter the key once and this phone remembers it.'}</p>
  ${k?`<label class="f" style="display:flex;gap:10px;align-items:center;color:var(--ink)"><input type="checkbox" id="npAuto" ${S.settings.npAuto!==false?'checked':''} style="min-height:0;width:22px;height:22px">Share new picks automatically</label><div class="row"><button class="btn" type="button" data-act="npforget">Forget key on this phone</button></div>`
@@ -524,6 +525,22 @@ function renderWelcome(){const el=$('sWelcome');if(!el)return;let seen=false;try
  el.innerHTML=`<div class="pick" style="border:2px solid var(--red)"><h2 style="margin-bottom:6px">Track your own tickets</h2>
  <p class="note" style="margin:0 0 8px">Save the picks you play or scan a ticket screenshot, and The Oracle shows how each one did against the draws, including late hits and your own hot chart.</p><p class="note" style="margin:0 0 8px">${where}</p>
  <div class="row"><button class="btn pri" type="button" data-act="welgo" data-to="sScan">Scan a ticket</button><button class="btn" type="button" data-act="welgo" data-to="sNew">Add a pick</button><button class="btn" type="button" data-act="weldone">Got it</button></div></div>`}
+// ---------- You vs random luck: exact expected matches for random picks, with a significance check ----------
+function firstDrawOn(g,day){const ds=draws(g).filter(d=>d.date>=day);return ds.length?ds[ds.length-1]:null}
+function rndModel(g){if(g.kind==='digits')return{E:g.n*0.1,V:g.n*0.1*0.9};const N=g.kind==='teams'?32:(g.max-g.min+1),n=g.n,p=n/N;return{E:n*p,V:n*p*(1-p)*(N-n)/(N-1)}}
+function binTail(k,n,p,upper){let pm=Math.pow(1-p,n),cdf=0,tot=0;for(let i=0;i<=n;i++){if(i>0)pm=pm*(n-i+1)/i*p/(1-p);if(upper?i>=k:i<=k)tot+=pm}return Math.min(1,tot)}
+function vsHtml(g,items,title){const rows=items.map(x=>{const d=x.date?draws(g).find(dd=>dd.date===x.date):(x.day?firstDrawOn(g,x.day):null);return d&&Array.isArray(x.main)&&x.main.length===g.n?compare(g,x,d):null}).filter(Boolean);
+ const k=rows.length;const head=`<h3 style="font-size:18px;margin:16px 0 6px">${esc(title)}</h3>`;
+ if(!k)return `${head}<p class="empty">Shows once a pick has a draw to compare with. Each pick counts against its own draw.</p>`;
+ const m=rndModel(g);const obs=rows.reduce((s,c)=>s+c.hits,0);const z=(obs-k*m.E)/Math.sqrt(k*m.V);const word=g.kind==='digits'?'in place':'matched';
+ const tag=t=>`<span class="tag">${t}</span>`;const few=k<10;
+ const v=few?'too few picks to tell':z>=1.96?'above random':z<=-1.96?'below random':'in line with random';
+ let bon='';if(g.bonus){const p=1/(g.bonus.max-g.bonus.min+1);const bh=rows.filter(c=>c.bonus&&c.bonus.hit).length;const bk=rows.filter(c=>c.bonus).length;
+  if(bk){const bv=bk<10?'too few picks to tell':binTail(bh,bk,p,true)<0.025?'above random':binTail(bh,bk,p,false)<0.025?'below random':'in line with random';
+   bon=`<li>${esc(g.bonus.name)}: hit ${bh} of ${bk}, where random picks would hit about ${(bk*p).toFixed(bk*p<1?2:1)} ${tag(bv)}</li>`}}
+ return `${head}<ul class="note" style="margin:6px 0;padding-left:18px"><li>${(obs/k).toFixed(2)} ${word} per pick, where random picks average ${m.E.toFixed(2)} ${tag(v)}</li>${bon}<li>Based on ${k} pick${k>1?'s':''}, each checked against its own draw.${few?' The label needs at least 10.':''}</li></ul>`}
+function renderVs(){const el=$('sVs');if(!el)return;const g=g0();
+ el.innerHTML=vsHtml(g,picksOf(g).map(p=>({main:p.main,bonus:p.bonus,date:p.drawDate||null,day:etDay(p.created)})),'You vs random luck')+'<p class="note">Above or below random means the gap is bigger than luck alone would usually give (95% check).</p>'}
 function renderTabs(){$('tabs').innerHTML=G.map(g=>`<button class="tab" role="tab" data-tab="${g.id}" aria-selected="${g.id===S.tab}">${esc(g.name)}</button>`).join('')}
 function g0(){return GM[S.tab]||G[0]}
 function renderHero(){const g=g0();const gd=gameData(g.id);const nd=nextDraw(g);const sts=Object.keys(g.ses[0].cut);const st=stateOf(g);
