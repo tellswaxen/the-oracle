@@ -6,6 +6,7 @@ const GAMES = {
   mm: { n: 5, bonus: true }, pb: { n: 5, bonus: true }, pbdp: { n: 5, bonus: true },
   m4l: { n: 5, bonus: true }, xo: { n: 8, bonus: false, teams: true }, nj6: { n: 6, bonus: false },
   la: { n: 5, bonus: true }, de5: { n: 5, bonus: false },
+  jc5: { n: 5, bonus: false }, th: { n: 5, bonus: false },
 };
 const TEAMS = new Set(["ARI","ATL","BAL","BUF","CAR","CHI","CIN","CLE","DAL","DEN","DET","GB","HOU","IND","JAX","KC","LAC","LAR","LV","MIA","MIN","NE","NO","NYG","NYJ","PHI","PIT","SEA","SF","TB","TEN","WAS"]);
 const MAX = 300;

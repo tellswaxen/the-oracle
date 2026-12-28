@@ -22,7 +22,7 @@ p{margin:4px 0}a{color:#6b3fa0}
 <div id="out"><p>Loading…</p></div>
 <script>
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const NAMES={pb:'Powerball',pbdp:'Powerball Double Play',mm:'Mega Millions',m4l:'Millionaire for Life',la:'Lotto America',xo:'Powerball Xs & Os',nj6:'NJ Pick-6',de5:'Delaware Play 5'};
+const NAMES={pb:'Powerball',pbdp:'Powerball Double Play',mm:'Mega Millions',m4l:'Millionaire for Life',la:'Lotto America',xo:'Powerball Xs & Os',nj6:'NJ Pick-6',de5:'Delaware Play 5',jc5:'Jersey Cash 5',th:'PA Treasure Hunt'};
 const LABEL={live:'Live',partial:'Draw read, jackpot missed',stale:'Showing last good read',error:'Could not read',manual:'Hand entry'};
 const tm=t=>t?new Date(t).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'never';
 fetch('api/live?debug=1').then(r=>r.json()).then(j=>{

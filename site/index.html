@@ -155,7 +155,9 @@ const G=[
  {id:'xo',name:'Powerball Xs & Os',kind:'teams',n:8,days:[0],ses:[{t:'22:00',cut:{NJ:'20:59',DE:'20:59'}}],price:'$5 a play, pick 8 of 32 NFL teams',fb:'Jackpot not loaded. Tap Set jackpot.'},
  {id:'nj6',name:'NJ Pick-6',kind:'balls',n:6,min:1,max:46,bonus:null,days:[1,4,6],ses:[{t:'22:57',cut:{NJ:'22:53'}}],price:'$2 a play',fb:'Jackpot not loaded. Tap Set jackpot.'},
  {id:'la',name:'Lotto America',kind:'balls',n:5,min:1,max:52,bonus:{name:'Star Ball',min:1,max:10},days:[1,3,6],ses:[{t:'23:00',cut:{DE:'21:45'}}],price:'$1 a play (DE)',fb:'Jackpot not loaded. Tap Set jackpot.'},
- {id:'de5',name:'Delaware Play 5',kind:'digits',n:5,min:0,max:9,bonus:null,days:ALL,ses:[{nm:'Day',t:'13:58',cut:{DE:'13:40'}},{nm:'Night',t:'19:57',cut:{DE:'19:30'}}],price:'50¢ or $1, two draws a day',fb:'Straight pays $50,000 on $1'}
+ {id:'de5',name:'Delaware Play 5',kind:'digits',n:5,min:0,max:9,bonus:null,days:ALL,ses:[{nm:'Day',t:'13:58',cut:{DE:'13:40'}},{nm:'Night',t:'19:57',cut:{DE:'19:30'}}],price:'50¢ or $1, two draws a day',fb:'Straight pays $50,000 on $1'},
+ {id:'jc5',name:'Jersey Cash 5',kind:'balls',n:5,min:1,max:45,bonus:null,days:ALL,ses:[{t:'22:57',cut:{NJ:'22:53'}}],unv:{NJ:1},price:'$2 a play, drawn nightly',fb:'Jackpot not loaded. Tap Set jackpot.'},
+ {id:'th',name:'PA Treasure Hunt',kind:'balls',n:5,min:1,max:30,bonus:null,days:ALL,ses:[{t:'13:35',cut:{PA:'13:05'}}],price:'$1 a play, drawn daily at 1:35 PM (Pennsylvania Lottery)',fb:'Jackpot not loaded. Tap Set jackpot.'}
 ];
 const GM=Object.fromEntries(G.map(g=>[g.id,g]));
 const LS='lotto-picks-v1';
@@ -462,7 +464,7 @@ const SCAN_G=()=>G.filter(x=>x.id!=='pbdp');
 const MONS=['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
 function parseTicket(text){const T=String(text||'').toUpperCase();
  let game=null;
- if(/X'?S\s*(&|AND)\s*O'?S/.test(T))game='xo';else if(/MEGA\s*MILLION/.test(T))game='mm';else if(/MILLIONAIRE/.test(T))game='m4l';else if(/PICK[\s-]*6/.test(T))game='nj6';else if(/LOTTO\s*AMERICA/.test(T))game='la';else if(/PLAY\s*5/.test(T))game='de5';else if(/POWER\s*BALL/.test(T))game='pb';
+ if(/X'?S\s*(&|AND)\s*O'?S/.test(T))game='xo';else if(/MEGA\s*MILLION/.test(T))game='mm';else if(/MILLIONAIRE/.test(T))game='m4l';else if(/PICK[\s-]*6/.test(T))game='nj6';else if(/CASH\s*5/.test(T))game='jc5';else if(/TREASURE\s*HUNT/.test(T))game='th';else if(/LOTTO\s*AMERICA/.test(T))game='la';else if(/PLAY\s*5/.test(T))game='de5';else if(/POWER\s*BALL/.test(T))game='pb';
  const dp=/DOUBLE\s*PLAY/.test(T);const mult=/POWER\s*PLAY|MEGAPLIER|ALL\s*STAR\s*BONUS/.test(T);
  let date='';const yr=y=>{y=+y;return y<100?2000+y:y};
  let m=T.match(/\b(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)[A-Z]*\.?\s*(\d{1,2})(?:ST|ND|RD|TH)?[,\s]+(\d{2,4})\b/);
@@ -554,8 +556,8 @@ function renderVs(){const el=$('sVs');if(!el)return;const g=g0();
  el.innerHTML=vsHtml(g,picksOf(g).map(p=>({main:p.main,bonus:p.bonus,date:p.drawDate||null,day:etDay(p.created)})),'You vs random luck')+'<p class="note">Above or below random means the gap is bigger than luck alone would usually give (95% check).</p>'}
 // ---------- Live jackpots, winners and draw videos from the site's /api/live function (website only) ----------
 let LIVE=null;
-const LIVE_LINK={pb:'https://www.powerball.com/',pbdp:'https://www.powerball.com/double-play',la:'https://www.powerball.com/lotto-america',m4l:'https://www.powerball.com/millionaire-for-life',mm:'https://www.megamillions.com/Winning-Numbers/Watch-Latest-Draw.aspx',xo:'https://www.njlottery.com/',nj6:'https://www.njlottery.com/',de5:'https://www.delottery.com/'};
-const WATCH_NOTE={pb:'Powerball posts each drawing\'s video on its results page after the draw.',pbdp:'Double Play is drawn right after Powerball, and its video goes up on the official site.',la:'Lotto America posts each drawing\'s video on its results page after the draw.',m4l:'Millionaire for Life posts each drawing\'s video on its results page after the draw.',mm:'Mega Millions posts the latest drawing video on its site.',xo:'No official video to show here yet, so the button opens the lottery\'s site.',nj6:'No official video to show here yet, so the button opens the lottery\'s site.',de5:'No official video to show here yet, so the button opens the lottery\'s site.'};
+const LIVE_LINK={jc5:'https://www.njlottery.com/',th:'https://www.palottery.pa.gov/',pb:'https://www.powerball.com/',pbdp:'https://www.powerball.com/double-play',la:'https://www.powerball.com/lotto-america',m4l:'https://www.powerball.com/millionaire-for-life',mm:'https://www.megamillions.com/Winning-Numbers/Watch-Latest-Draw.aspx',xo:'https://www.njlottery.com/',nj6:'https://www.njlottery.com/',de5:'https://www.delottery.com/'};
+const WATCH_NOTE={jc5:'No official video to show here yet, so the button opens the lottery\'s site.',th:'Treasure Hunt isn\'t televised, so there\'s no drawing video. The button opens the Pennsylvania Lottery site.',pb:'Powerball posts each drawing\'s video on its results page after the draw.',pbdp:'Double Play is drawn right after Powerball, and its video goes up on the official site.',la:'Lotto America posts each drawing\'s video on its results page after the draw.',m4l:'Millionaire for Life posts each drawing\'s video on its results page after the draw.',mm:'Mega Millions posts the latest drawing video on its site.',xo:'No official video to show here yet, so the button opens the lottery\'s site.',nj6:'No official video to show here yet, so the button opens the lottery\'s site.',de5:'No official video to show here yet, so the button opens the lottery\'s site.'};
 const hostOf=u=>String(u||'').replace(/^https:\/\//,'').split('/')[0];
 const tmStr=t=>new Date(t).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
 async function liveLoad(){if(HASC)return;UI.liveBusy=true;renderHero();
@@ -585,7 +587,7 @@ function renderWatch(){const el=$('sWatch');if(!el)return;if(HASC){el.innerHTML=
  if(link)h+=`<div class="row"><a class="btn" href="${link}" target="_blank" rel="noopener">Watch on ${esc(hostOf(link))}</a></div>`;
  el.innerHTML=h}
 // ---------- Who won: jackpot winners, where they were sold, and big secondary prizes, per draw ----------
-const WIN_SITE={pb:'https://www.powerball.com',pbdp:'https://www.powerball.com',mm:'https://www.megamillions.com',m4l:'https://www.njlottery.com',xo:'https://www.njlottery.com',nj6:'https://www.njlottery.com',la:'https://www.delottery.com',de5:'https://www.delottery.com'};
+const WIN_SITE={jc5:'https://www.njlottery.com',th:'https://www.palottery.pa.gov',pb:'https://www.powerball.com',pbdp:'https://www.powerball.com',mm:'https://www.megamillions.com',m4l:'https://www.njlottery.com',xo:'https://www.njlottery.com',nj6:'https://www.njlottery.com',la:'https://www.delottery.com',de5:'https://www.delottery.com'};
 const winKey=d=>d.date+'|'+(d.session||'');
 const wStr=(v,n)=>String(v==null?'':v).replace(/\s+/g,' ').trim().slice(0,n);
 function winClean(v){if(!v||typeof v!=='object')return null;const arr=x=>Array.isArray(x)?x.map(y=>wStr(y,80)).filter(Boolean).slice(0,10):[];
@@ -808,7 +810,7 @@ function renderMore(){const g=g0();const sts=Object.keys(g.ses[0].cut);const de=
  <label class="f">Or paste backup text<input id="bkText" placeholder="Paste here, then tap Restore"></label>
  <div class="row"><button class="btn" type="button" data-act="bkrestore">Restore</button></div><p class="msg" id="bkMsg"></p></details>
  ${HASC?'':(SB.on?'':npOwnerHtml())+sbSetupHtml()}
- <p class="note" style="margin-top:16px">${HASC?'Picks save to your Claude account, so they follow you to any device.':'Draws for Powerball, Double Play, Mega Millions and Millionaire for Life come from New York State open data (data.ny.gov). Jackpots, the latest draw and who won are read from the official lottery sites at most once an hour. <a href="live.html">Live data check</a>'} This app only keeps track of picks. It doesn't buy tickets.</p>`}
+ <p class="note" style="margin-top:16px">${HASC?'Picks save to your Claude account, so they follow you to any device.':'Draws for Powerball, Double Play, Mega Millions and Millionaire for Life come from New York State open data (data.ny.gov). Jackpots, the latest draw and who won are read from the official lottery sites (Powerball, Mega Millions, NJ Lottery and PA Lottery) at most once an hour. <a href="live.html">Live data check</a>. Build Dec 28, 6:50 PM.'} This app only keeps track of picks. It doesn't buy tickets.</p>`}
 
 // ---------- storage (Claude db, private to you) ----------
 let DB=null,UID=null,ready=false;
@@ -836,7 +838,7 @@ let SAMPLE=null;
 async function getSample(){if(SAMPLE)return SAMPLE;try{SAMPLE=await window.claude?.use?.('sample')}catch(e){SAMPLE=null}return SAMPLE}
 function prompt(g,older){const today=isoDay(etWall());const ds=draws(g);const oldest=ds.length?ds[ds.length-1].date:null;
  const what=g.kind==='teams'?'the 8 winning NFL team abbreviations, using exactly these codes: '+TEAMS.join(', '):g.kind==='digits'?'the 5 winning digits in the order drawn':`the ${g.n} winning numbers (${g.min} to ${g.max}) in ascending order`+(g.bonus?` and the ${g.bonus.name} (${g.bonus.min} to ${g.bonus.max})`:'');
- const scope=g.id==='pbdp'?'Powerball Double Play (the separate Double Play drawing, not the main Powerball drawing)':g.id==='de5'?'Delaware Lottery Play 5 (Day and Night drawings)':g.id==='nj6'?'New Jersey Lottery Pick-6 (main drawing, not Double Play)':g.id==='la'?'Lotto America':g.id==='xo'?'Powerball Xs & Os (NFL team game)':g.name;
+ const scope=g.id==='pbdp'?'Powerball Double Play (the separate Double Play drawing, not the main Powerball drawing)':g.id==='de5'?'Delaware Lottery Play 5 (Day and Night drawings)':g.id==='nj6'?'New Jersey Lottery Pick-6 (main drawing, not Double Play)':g.id==='jc5'?'New Jersey Lottery Jersey Cash 5':g.id==='th'?'Pennsylvania Lottery Treasure Hunt':g.id==='la'?'Lotto America':g.id==='xo'?'Powerball Xs & Os (NFL team game)':g.name;
  const range=older&&oldest?`the ${g.id==='de5'?20:15} most recent drawings dated before ${oldest}`:`the ${g.id==='de5'?10:6} most recent drawings`;
  return `Today is ${today} (US Eastern). Search the web for official ${scope} results. Prefer the official lottery sites (powerball.com, megamillions.com, njlottery.com, delottery.com), then major results sites.
 Return ONLY JSON, no prose, in this shape:

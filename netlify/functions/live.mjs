@@ -13,7 +13,6 @@ const MON = { Jan: 1, Feb: 2, Mar: 3, Apr: 4, May: 5, Jun: 6, Jul: 7, Aug: 8, Se
 // Games with no source wired up yet. The site falls back to hand entry for these.
 const MANUAL = {
   xo: "No official page read yet for Powerball Xs & Os. Enter the jackpot by hand.",
-  nj6: "No official page read yet for NJ Pick-6. Enter the jackpot by hand.",
   de5: "Delaware Play 5 has a fixed top prize, so there's no jackpot to read.",
 };
 
@@ -167,6 +166,76 @@ async function readPowerballFamily(src, debug) {
   return res;
 }
 
+
+// NJ Pick-6 comes from the NJ Lottery's own draw data (the same data its results page loads). Amounts are in cents.
+const ET_DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" });
+const cents = (v) => {
+  const x = Number(v) / 100;
+  if (!isFinite(x) || x <= 0) return null;
+  return x >= 1e9 ? `$${+(x / 1e9).toFixed(2)} Billion` : x >= 1e6 ? `$${+(x / 1e6).toFixed(2)} Million` : `$${Math.round(x).toLocaleString("en-US")}`;
+};
+async function readNJ(gameName, n, max, page, debug) {
+  const res = { status: "error", source: page };
+  const api = (st) => `https://www.njlottery.com/api/v1/draw-games/draws/page?game-names=${encodeURIComponent(gameName)}&status=${st}&size=1`;
+  try {
+    const [o, c] = await Promise.all([get(api("OPEN")), get(api("CLOSED"))]);
+    res.http = `${o.status}/${c.status}`;
+    const open = o.ok ? (JSON.parse(o.body).draws || [])[0] : null;
+    const closed = c.ok ? (JSON.parse(c.body).draws || [])[0] : null;
+    if (open) { res.jackpot = cents(open.estimatedJackpot); res.cash = cents(open.annuityCashOption); }
+    if (closed) {
+      const reg = (closed.results || []).find((r) => /regular/i.test(r.drawType || "")) || (closed.results || [])[0];
+      const nums = reg ? (reg.primary || []).map(Number).filter((v) => Number.isInteger(v) && v >= 1 && v <= max) : [];
+      const date = closed.drawTime ? ET_DAY.format(new Date(Number(closed.drawTime))) : null;
+      if (date && nums.length >= n) res.draw = { date, main: nums.slice(0, n), bonus: null, multiplier: Number(reg.multiplier) > 1 ? `${Number(reg.multiplier)}x` : null };
+      const tiers = (closed.prizeTiers || []).filter((t) => /regular/i.test(t.drawType || ""));
+      const tn = (t) => String(t.name || "").trim();
+      const top = tiers.filter((t) => tn(t).startsWith(`${n}/${n}`));
+      const won = top.reduce((a, t) => a + (Number(t.shareCount) || 0), 0);
+      const lower = tiers.filter((t) => tn(t).startsWith(`${n - 1}/${n}`)).map((t) => ({
+        tier: `Match ${n - 1} of ${n}${/B-E/.test(tn(t)) ? " with Bullseye" : ""}${Number(t.shareAmount) ? ` (${cents(t.shareAmount)} each)` : ""}`,
+        count: Number.isInteger(Number(t.shareCount)) ? Number(t.shareCount) : null,
+        where: [],
+      }));
+      if (tiers.length && date) res.winners = { date, jackpotWon: top.length ? won > 0 : null, jackpotWhere: [], tiers: lower };
+      if (!res.jackpot && closed.estimatedJackpot) { res.jackpot = cents(closed.estimatedJackpot); res.cash = cents(closed.annuityCashOption); }
+    }
+    res.status = res.jackpot ? "live" : res.draw ? "partial" : "error";
+    if (!res.jackpot) res.error = "Couldn't find the jackpot in the NJ Lottery data.";
+    if (debug) res.debug = { open: o.body.slice(0, 500), closed: c.body.slice(0, 700) };
+  } catch (e) {
+    res.error = e.name === "AbortError" ? "The NJ Lottery took too long to answer." : String(e.message || e).slice(0, 160);
+  }
+  return res;
+}
+
+
+// Pennsylvania Treasure Hunt: the PA Lottery's winning-numbers page prints the estimated jackpot in its HTML.
+async function readTreasureHunt(debug) {
+  const url = "https://www.palottery.pa.gov/winning-numbers";
+  const res = { status: "error", source: url };
+  try {
+    const r = await get(url);
+    res.http = r.status;
+    if (!r.ok) throw new Error(`The page answered ${r.status}`);
+    const text = toText(r.body);
+    const f = flat(text);
+    const i = f.search(/Treasure Hunt/i);
+    const seg = i >= 0 ? f.slice(i, i + 300) : "";
+    const m = seg.match(/Estimated Jackpot\s*-?\s*(\d{1,2})\/(\d{1,2})\/(\d{4})\s*\$\s*([\d,]+(?:\.\d+)?)\s*(Million|Thousand)?/i);
+    if (m) {
+      const v = Number(m[4].replace(/,/g, "")) * (m[5] ? (/^m/i.test(m[5]) ? 1e6 : 1e3) : 1);
+      res.jackpot = v >= 1e6 ? `$${+(v / 1e6).toFixed(2)} Million` : `$${Math.round(v).toLocaleString("en-US")}`;
+    }
+    res.status = res.jackpot ? "live" : "error";
+    if (!res.jackpot) res.error = "Couldn't find the Treasure Hunt jackpot on the PA Lottery page.";
+    if (debug) res.debug = { jackpot: seg.slice(0, 300) || snip(text, /Estimated Jackpot/i), length: text.length };
+  } catch (e) {
+    res.error = e.name === "AbortError" ? "The PA Lottery took too long to answer." : String(e.message || e).slice(0, 160);
+  }
+  return res;
+}
+
 // Mega Millions renders its page with JavaScript; its page reads this data service.
 // Falls back to the Texas Lottery's Mega Millions page, which prints the jackpot in the HTML.
 async function readMegaMillions(debug) {
@@ -252,7 +321,7 @@ async function readNews(query, sinceIso) {
   }
   return items;
 }
-const NEWS_NAME = { pb: "Powerball", mm: "Mega Millions", pbdp: "Powerball Double Play", la: "Lotto America", m4l: "Millionaire for Life" };
+const NEWS_NAME = { nj6: "NJ Pick-6", jc5: "Jersey Cash 5", pb: "Powerball", mm: "Mega Millions", pbdp: "Powerball Double Play", la: "Lotto America", m4l: "Millionaire for Life" };
 const LOCAL = ["NJ", "DE"];
 async function addNews(games) {
   const jobs = [];
@@ -271,7 +340,9 @@ async function addNews(games) {
 }
 
 async function readAll(debug) {
-  const tasks = [...PB.map((s) => readPowerballFamily(s, debug).then((r) => [s.id, r])), readMegaMillions(debug).then((r) => ["mm", r])];
+  const tasks = [...PB.map((s) => readPowerballFamily(s, debug).then((r) => [s.id, r])), readMegaMillions(debug).then((r) => ["mm", r]), readNJ("Pick 6", 6, 46, "https://www.njlottery.com/content/portal/en/drawgames/pick6lotto.html", debug).then((r) => ["nj6", r]),
+    readNJ("Cash 5", 5, 45, "https://www.njlottery.com/content/portal/en/drawgames/jerseycash.html", debug).then((r) => ["jc5", r]),
+    readTreasureHunt(debug).then((r) => ["th", r])];
   const games = Object.fromEntries(await Promise.all(tasks));
   for (const [id, why] of Object.entries(MANUAL)) games[id] = { status: "manual", error: why };
   try { await addNews(games); } catch (e) {}
@@ -299,13 +370,13 @@ export default async (req) => {
   let store = null;
   try { store = getStore("oracle-live"); } catch (e) { store = null; }
   let cached = null;
-  if (store) { try { cached = await store.get(debug ? "all-debug" : "all", { type: "json" }); } catch (e) { cached = null; } }
+  if (store) { try { cached = await store.get(debug ? "v2-debug" : "v2", { type: "json" }); } catch (e) { cached = null; } }
   const now = Date.now();
-  const fresh = cached && now - cached.at < TTL;
+  const fresh = cached && now - cached.at < (cached.ttl || TTL);
   const locked = cached && cached.lockedAt && now - cached.lockedAt < LOCK;
   if (cached && (fresh || locked)) return json({ ...cached, cached: true }, 200, 300);
 
-  if (store && cached) { try { await store.setJSON(debug ? "all-debug" : "all", { ...cached, lockedAt: now }); } catch (e) {} }
+  if (store && cached) { try { await store.setJSON(debug ? "v2-debug" : "v2", { ...cached, lockedAt: now }); } catch (e) {} }
   let games;
   try {
     games = await readAll(debug);
@@ -315,8 +386,9 @@ export default async (req) => {
   }
   for (const g of Object.values(games)) if (g.status !== "manual" && !g.readAt) g.readAt = now;
   games = mergeOld(games, cached && cached.games);
-  const body = { at: now, games };
-  if (store) { try { await store.setJSON(debug ? "all-debug" : "all", body); } catch (e) {} }
+  const bad = Object.values(games).some((g) => g.status === "error");
+  const body = { at: now, games, ttl: bad ? 15 * 60 * 1000 : TTL };
+  if (store) { try { await store.setJSON(debug ? "v2-debug" : "v2", body); } catch (e) {} }
   return json(body, 200, 300);
 };
 
