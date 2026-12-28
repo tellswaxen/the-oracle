@@ -1,9 +1,8 @@
-# Starts a Netlify build after every update to main.
+# Starts a Netlify build when run by hand from the Actions tab.
+# Netlify already builds on every push to main, so this no longer runs on push (it doubled the builds).
 # Needs a repo secret named NETLIFY_BUILD_HOOK holding the build hook link from Netlify.
 name: Build The Oracle on Netlify
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
