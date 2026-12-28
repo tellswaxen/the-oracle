@@ -1,0 +1,27 @@
+# Starts a Netlify build after every update to main.
+# Needs a repo secret named NETLIFY_BUILD_HOOK holding the build hook link from Netlify.
+name: Build The Oracle on Netlify
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build-hook:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Call the Netlify build hook
+        env:
+          HOOK: ${{ secrets.NETLIFY_BUILD_HOOK }}
+        run: |
+          if [ -z "$HOOK" ]; then
+            echo "NETLIFY_BUILD_HOOK secret is not set yet, so no build was started."
+            exit 0
+          fi
+          case "$HOOK" in
+            https://api.netlify.com/build_hooks/*) ;;
+            *) echo "NETLIFY_BUILD_HOOK should start with https://api.netlify.com/build_hooks/"; exit 1 ;;
+          esac
+          curl -fsS -X POST -d '{}' "$HOOK"
+          echo "Netlify build started."
