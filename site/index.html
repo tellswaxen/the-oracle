@@ -127,6 +127,7 @@ td small{color:var(--mut);font-weight:500}
   <section id="sNick"></section>
   <section id="sDraws"></section>
   <section id="sWin"></section>
+  <section id="sJack"></section>
   <section id="sNew"></section>
   <section id="sScan"></section>
   <section id="sPicks"></section>
@@ -237,7 +238,7 @@ const sgn=n=>n>0?'+'+n:String(n);
 function dfCls(diff){const a=Math.abs(diff);return a===0?'h':a<=2?'n':''}
 
 // ---------- render ----------
-function render(){dpMigrate();renderWin();renderVs();renderWelcome();renderScan();renderHot();renderAcct();renderTabs();renderHero();renderNick();renderDraws();renderNew();renderPicks();renderHist();renderPat();renderMore();persist();hotSnap()}
+function render(){dpMigrate();renderJack();renderWin();renderVs();renderWelcome();renderScan();renderHot();renderAcct();renderTabs();renderHero();renderNick();renderDraws();renderNew();renderPicks();renderHist();renderPat();renderMore();persist();hotSnap()}
 // ---------- Oracle Picks and Oracle Stats (shared list served by the site's /api/nicks-picks function) ----------
 let NP=null,NPLIVE=false,NPLOCK=false;const OWN=LS+'-owner';
 const npOwner=()=>SB.on?SB.owner:!!ownerKey();
@@ -569,6 +570,38 @@ function renderWin(){const el=$('sWin');if(!el)return;const g=g0();const d=selDr
  ${site?`<p class="note">Official results: <a href="${site}" target="_blank" rel="noopener">${site.replace('https://','')}</a></p>`:''}<p class="msg err" id="winMsg">${esc(UI.winMsg||'')}</p>`}
 function winSave(g){const d=selDraw(g);if(!d)return;const j=($('winJ')||{}).value;const v=winClean({jackpotWon:j==='yes'?true:j==='no'?false:null,jackpotWhere:(($('winWhere')||{}).value||'').split(/;\s*/),tiers:winManualParse(($('winTiers')||{}).value||''),sources:[],src:'manual'});
  const gd=gameData(g.id);gd.winners=gd.winners||{};gd.winners[winKey(d)]=v;UI.winEdit=null;persist();try{writeGame(g.id)}catch(e){}renderWin()}
+// ---------- Jackpot analysis: cash vs annuity, taxes, take-home, odds and value per ticket ----------
+const JK={pb:{price:2,odds:292201338,tiers:[[1e6,11688053.52],[5e4,913129.18],[100,36525.17],[100,14494.11],[7,579.76],[7,701.33],[4,91.98],[4,38.32]],mult:1,note:'Prizes without Power Play.'},
+ mm:{price:5,odds:290472336,tiers:[[1e6,12629232],[1e4,893761],[500,38859],[200,13965],[10,607],[10,665],[7,86],[5,35]],mult:2,note:'Every Mega Millions play has a built-in 2x to 10x multiplier on non-jackpot prizes. The odds of each multiplier aren\'t published on the pages I checked, so this uses the lowest, 2x, and the real value is higher.'}};
+const JTAX={NJ:{rate:10.75,wh:v=>v>5e5?8:v>1e4?5:0,lbl:'New Jersey'},DE:{rate:6.6,wh:()=>0,lbl:'Delaware'},X:{rate:0,wh:()=>0,lbl:'Another state'}};
+function moneyParse(s){if(s==null)return null;const m=String(s).replace(/,/g,'').match(/\$?\s*([\d.]+)\s*(billion|million|b|m)?/i);if(!m)return null;let v=parseFloat(m[1]);if(!isFinite(v))return null;const u=(m[2]||'').toLowerCase();if(u[0]==='b')v*=1e9;else if(u[0]==='m')v*=1e6;return v}
+const fm=v=>v==null||!isFinite(v)?'not set':v>=1e9?'$'+(v/1e9).toFixed(2)+' billion':v>=1e6?'$'+(v/1e6).toFixed(1)+' million':'$'+Math.round(v).toLocaleString();
+function agoStr(t){if(!t)return 'not updated yet';const m=Math.round((Date.now()-t)/6e4);return m<1?'updated just now':m<60?`updated ${m} min ago`:m<1440?`updated ${Math.round(m/60)} hr ago`:`updated ${Math.round(m/1440)} days ago`}
+function renderJack(){const el=$('sJack');if(!el)return;const g=g0();const J=JK[g.id];if(!J){el.innerHTML='';el.style.display='none';return}el.style.display='';
+ const gd=gameData(g.id);const st=S.settings.jk||(S.settings.jk={state:'NJ',fed:37,stRate:null,sales:''});const T=JTAX[st.state]||JTAX.NJ;
+ const jp=UI.jkJ&&UI.jkJ[g.id]!=null?UI.jkJ[g.id]:moneyParse(gd.jackpot);const cash=UI.jkC&&UI.jkC[g.id]!=null?UI.jkC[g.id]:moneyParse(gd.cash);
+ const fed=Number(st.fed)||0;const sr=st.stRate!=null&&st.stRate!==''?Number(st.stRate):T.rate;const tot=(fed+sr)/100;
+ const sv=String((UI.jkT||{})[g.id]||'');const sales=parseFloat(sv.replace(/,/g,''))*(/m/i.test(sv)?1e6:1);const lam=isFinite(sales)&&sales>0?sales/J.odds:0;
+ const share=lam>0?(1-Math.exp(-lam))/lam:1;const pOther=lam>0?1-Math.exp(-lam):null;
+ let cashBlock='<p class="note">Add the cash value to see take-home.</p>';
+ if(cash){const whF=cash*0.24,whS=cash*T.wh(cash)/100;const take=cash*(1-tot);
+  cashBlock=`<ul class="note" style="margin:4px 0;padding-left:18px"><li>Cash before tax: <b>${fm(cash)}</b></li><li>Held back when you claim: ${fm(whF)} federal (24%)${whS?` and ${fm(whS)} ${esc(T.lbl)} (${T.wh(cash)}%)`:''}</li><li>Total tax at ${fed}% federal plus ${sr}% state: ${fm(cash*tot)}</li><li>Take-home: <b>${fm(take)}</b>${lam>0?`, or about ${fm(take*share)} on average once shared jackpots are counted`:''}</li></ul>`}
+ let annBlock='<p class="note">Add the advertised jackpot to see the yearly payments.</p>';
+ if(jp){const p1=jp*0.05/(Math.pow(1.05,30)-1);const p30=p1*Math.pow(1.05,29);
+  annBlock=`<ul class="note" style="margin:4px 0;padding-left:18px"><li>30 payments over 29 years, each 5% bigger than the last</li><li>First payment ${fm(p1)}, about ${fm(p1*(1-tot))} after tax</li><li>Last payment ${fm(p30)}, about ${fm(p30*(1-tot))} after tax</li><li>All 30 after tax: about ${fm(jp*(1-tot))}</li></ul>`}
+ const lower=J.tiers.reduce((s,[v,o])=>s+v*J.mult/o,0);const jpv=cash?cash*(1-tot)*share/J.odds:0;const ev=lower+jpv;
+ el.innerHTML=`<h2>Jackpot analysis</h2><p class="note">Jackpot ${gd.jackpot?esc(gd.jackpot):'not set'}${gd.cash?`, cash ${esc(gd.cash)}`:''}, ${agoStr(gd.updatedAt)}. Change any number below to try your own.</p>
+ <div class="row"><label class="f">Advertised jackpot<input id="jkJ" inputmode="decimal" value="${jp?esc(fm(jp)):''}" placeholder="Like $500 million"></label><label class="f">Cash value<input id="jkC" inputmode="decimal" value="${cash?esc(fm(cash)):''}" placeholder="Like $230 million"></label></div>
+ <div class="row"><label class="f">Where you'd claim<select id="jkS">${Object.entries(JTAX).map(([k,v])=>`<option value="${k}" ${st.state===k?'selected':''}>${v.lbl}</option>`).join('')}</select></label><label class="f">State tax %<input id="jkSR" inputmode="decimal" value="${esc(String(sr))}"></label><label class="f">Federal tax %<input id="jkF" inputmode="decimal" value="${esc(String(fed))}"></label></div>
+ <label class="f">Tickets sold for this draw (optional, like 150 million)<input id="jkT" value="${esc((UI.jkT||{})[g.id]||'')}"></label>
+ <h3 style="font-size:18px;margin:14px 0 6px">Cash option</h3>${cashBlock}
+ <h3 style="font-size:18px;margin:14px 0 6px">Annuity</h3>${annBlock}
+ <h3 style="font-size:18px;margin:14px 0 6px">Odds and value</h3><ul class="note" style="margin:4px 0;padding-left:18px"><li>Jackpot odds: 1 in ${J.odds.toLocaleString()}</li>${pOther!=null?`<li>Chance at least one other ticket also hits the jackpot: ${(pOther*100).toFixed(1)}%</li>`:''}<li>Each $${J.price} ticket returns about $${ev.toFixed(2)} on average${cash?'':' before the jackpot is counted'}: $${lower.toFixed(2)} from the smaller prizes${cash?` and $${jpv.toFixed(2)} from the jackpot after tax`:''}. That's ${Math.round(ev/J.price*100)}% of the price.</li></ul>
+ <p class="note">${esc(J.note)} Smaller prizes are counted before tax. Tax rates are defaults you can change: 37% is the top federal rate, 24% is what the lottery withholds federally, New Jersey withholds 5% or 8% and taxes winnings at up to 10.75%, and Delaware withholds nothing but taxes them as income at up to 6.6%. This is an estimate, not tax advice.</p>`}
+function jkRead(g){const st=S.settings.jk||(S.settings.jk={state:'NJ',fed:37,stRate:null,sales:''});const v=id=>($(id)||{}).value;
+ UI.jkJ=UI.jkJ||{};UI.jkC=UI.jkC||{};const j=moneyParse(v('jkJ'));const c=moneyParse(v('jkC'));UI.jkJ[g.id]=j;UI.jkC[g.id]=c;
+ const ns=v('jkS');if(ns&&ns!==st.state){st.state=ns;st.stRate=null}else{const r=v('jkSR');st.stRate=r===''?null:Number(r)}
+ st.fed=Number(v('jkF'))||0;UI.jkT=UI.jkT||{};UI.jkT[g.id]=(v('jkT')||'').slice(0,30);try{writeSettings()}catch(e){}persist();renderJack()}
 function renderTabs(){$('tabs').innerHTML=G.map(g=>`<button class="tab" role="tab" data-tab="${g.id}" aria-selected="${g.id===S.tab}">${esc(g.name)}</button>`).join('')}
 function g0(){return GM[S.tab]||G[0]}
 function renderHero(){const g=g0();const gd=gameData(g.id);const nd=nextDraw(g);const sts=Object.keys(g.ses[0].cut);const st=stateOf(g);
@@ -861,6 +894,7 @@ document.addEventListener('change',e=>{const t=e.target;const g=g0();
  if(t.dataset&&t.dataset.lag){const pp=S.picks[t.dataset.lag];const v=Math.max(0,Math.min(60,parseInt(t.value,10)||0));if(pp){pp.lag=v;writePick(pp);persist();renderPicks()}return}
  if(t.id==='scanFile'){const f=t.files&&t.files[0];t.value='';scanStart(f);return}
  if(t.id==='scanGame'){scanRead();renderScan();return}
+ if(['jkJ','jkC','jkS','jkSR','jkF','jkT'].includes(t.id)){jkRead(g);return}
  if(t.id==='lagAll'){S.settings.lagDays=Math.max(0,Math.min(60,parseInt(t.value,10)||0));try{writeSettings()}catch(e){persist()}render();return}
  if(t.id==='histAfter'){UI.histOnlyAfter=t.checked;renderHist();renderPat();return}
  if(t.id==='patSel'){UI.patPick[g.id]=t.value;renderPat();return}
