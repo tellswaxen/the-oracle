@@ -263,14 +263,25 @@ function npDraw(g,x){if(!/^\d{4}-\d{2}-\d{2}$/.test(x.draw||''))return null;retu
 function pbTier(c){const m=c.hits,b=!!(c.bonus&&c.bonus.hit);return {'5b':'Jackpot','5':'$1 million','4b':'$50,000','4':'$100','3b':'$100','3':'$7','2b':'$7','1b':'$4','0b':'$4'}[m+(b?'b':'')]||null}
 function npResult(g,x){const d=npDraw(g,x);if(!d)return null;const c=compare(g,{main:x.main,bonus:x.bonus},d);return{d,c,tier:g.id==='pb'?pbTier(c):null}}
 const npHit=(g,c)=>`${c.hits} of ${g.n}${c.bonus&&c.bonus.hit?' + '+esc(g.bonus.name):''}`;
+// Oracle Picks timestamps: the site's server stamps each shared pick when it arrives, so a pick can be shown to predate its draw.
+function npPosted(x){const v=Number(x.posted)||(!SB.on&&x.shared?Number(x.shared):0);return v>0?v:null}
+function npTimes(g,x){if(!/^\d{4}-\d{2}-\d{2}$/.test(x.draw||''))return null;const se=g.ses.find(s=>(s.nm||null)===(x.session||null))||g.ses[0];
+ const [y,m,d]=x.draw.split('-').map(Number);const day=Date.UTC(y,m-1,d);const cuts=Object.values(se.cut).map(c=>mins(c));
+ return{cut:day+Math.min(...cuts)*6e4,draw:day+mins(se.t)*6e4}}
+function npLate(g,x){const p=npPosted(x);const t=npTimes(g,x);return !!(p&&t&&etWall(new Date(p))>t.cut)}
+function npStampHtml(g,x){const p=npPosted(x);if(!p)return'<span class="tag">No timestamp</span>';
+ const when=new Date(p).toLocaleString('en-US',{timeZone:'America/New_York',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})+' ET';const t=npTimes(g,x);
+ if(t&&npLate(g,x))return`<span class="tag" style="background:var(--err);color:#fff">Posted ${esc(when)}, after the sales cutoff. Not counted in stats.</span>`;
+ const ahead=t?t.draw-etWall(new Date(p)):null;return`<span class="tag">Posted ${esc(when)}${ahead!=null&&ahead>0?', '+leftStr(ahead)+' before the draw':''}</span>`}
 function renderNick(){const el=$('sNick');if(!el)return;const g=g0();const own=npOwner();
  if(SB.on&&NPLOCK){el.innerHTML=`<h2>Oracle Picks</h2><p class="empty">Oracle Picks and Oracle Stats are for people Nick approves. ${sbReady()?'Ask for access under Account.':'Sign in under Account, then ask for access.'}</p>`;return}
  if(NP===null){el.innerHTML=`<h2>Oracle Picks</h2><p class="note">Loading…</p>`;return}
  const all=NP.picks.filter(x=>npOk(g,x)).sort((a,b)=>String(b.draw||'').localeCompare(String(a.draw||''))||(b.shared||0)-(a.shared||0));
  const item=x=>{const r=npResult(g,x);const res=r?`<span class="tag">${npHit(g,r.c)}${r.tier?', '+esc(r.tier):''}</span>`:(x.draw?'<span class="tag">waiting on draw</span>':'');
-  return `<div class="dr" style="cursor:default"><span class="d">${x.draw?esc(dLabel(x.draw)):''}${x.session?'<br>'+esc(x.session):''}</span>${ballsHtml(g,x.main,g.bonus?(x.bonus??null):null)}${x.name?`<span class="tag">${esc(x.name)}</span>`:''}${res}${own&&NPLIVE?`<button class="btn sm" type="button" data-act="npdel" data-npid="${esc(x.id)}">Remove</button>`:''}</div>`};
+  return `<div class="dr" style="cursor:default"><span class="d">${x.draw?esc(dLabel(x.draw)):''}${x.session?'<br>'+esc(x.session):''}</span>${ballsHtml(g,x.main,g.bonus?(x.bonus??null):null)}${x.name?`<span class="tag">${esc(x.name)}</span>`:''}${res}${npStampHtml(g,x)}${own&&NPLIVE?`<button class="btn sm" type="button" data-act="npdel" data-npid="${esc(x.id)}">Remove</button>`:''}</div>`};
  const picksHtml=all.length?`<div class="draws">${all.slice(0,8).map(item).join('')}</div>`:`<p class="empty">Coming soon for ${esc(g.name)}.</p>`;
- const done=all.map(x=>({x,r:npResult(g,x)})).filter(o=>o.r);
+ const fair=all.filter(x=>!npLate(g,x));const lateN=all.length-fair.length;
+ const done=fair.map(x=>({x,r:npResult(g,x)})).filter(o=>o.r);
  let stats;
  if(done.length){const tot=done.reduce((s,o)=>s+o.r.c.hits,0);
   const best=done.slice().sort((a,b)=>(b.r.c.hits-a.r.c.hits)||((b.r.c.bonus&&b.r.c.bonus.hit?1:0)-(a.r.c.bonus&&a.r.c.bonus.hit?1:0)))[0];
@@ -283,8 +294,8 @@ function renderNick(){const el=$('sNick');if(!el)return;const g=g0();const own=n
   <li>Picks by matches: ${Object.keys(dist).sort((a,b)=>b-a).map(k=>`${k} matched: ${dist[k]}`).join(', ')}</li>
   ${g.id==='pb'?`<li>Prize tiers hit: ${won}</li>`:''}</ul>`}
  else stats=`<p class="empty">Stats show once a shared pick's draw is in.</p>`;
- const allDone=G.map(gg=>{const n=NP.picks.filter(x=>npOk(gg,x)).map(x=>npResult(gg,x)).filter(Boolean);return n.length?`${esc(gg.name)}: ${n.length} checked, best ${Math.max(...n.map(r=>r.c.hits))} of ${gg.n}`:''}).filter(Boolean);
- el.innerHTML=`<h2>Oracle Picks</h2><p class="note" style="margin-top:0">Nick's shared picks. Your own are under My Tickets.</p>${picksHtml}<p class="note">Hit big with Oracle Picks? A thank-you to Nick is always welcome. Venmo @Nickeyknoxx</p><h3 style="font-size:18px;margin:18px 0 8px">Oracle Stats</h3><div class="card" style="border:2px solid var(--red);border-radius:14px;padding:4px 12px 8px;margin:0 0 12px">${vsHtml(g,all.map(x=>({main:x.main,bonus:x.bonus,date:x.draw})),'Oracle vs Random')}${vsAllHtml(G.map(gg=>[gg,NP.picks.filter(x=>npOk(gg,x)).map(x=>({main:x.main,bonus:x.bonus,date:x.draw}))]))}<p class="note" style="margin:4px 0">Above or below random means the gap is bigger than luck alone would usually give (95% check). A prize-winning pick here means 3 or more numbers, or the bonus ball.</p></div>${stats}${nickLag(g,all)}${allDone.length>1?`<p class="note">All games: ${allDone.join(' · ')}</p>`:''}${g.id==='pb'&&done.length?'<p class="note">Prize tiers are Powerball base prizes, without Power Play.</p>':''}<p class="msg err" id="npMsg"></p>`}
+ const allDone=G.map(gg=>{const n=NP.picks.filter(x=>npOk(gg,x)&&!npLate(gg,x)).map(x=>npResult(gg,x)).filter(Boolean);return n.length?`${esc(gg.name)}: ${n.length} checked, best ${Math.max(...n.map(r=>r.c.hits))} of ${gg.n}`:''}).filter(Boolean);
+ el.innerHTML=`<h2>Oracle Picks</h2><p class="note" style="margin-top:0">Nick's shared picks. Your own are under My Tickets. Each pick shows when it reached this site, by the site's own clock, so you can see it came before the draw. A posted pick can't be changed.</p>${picksHtml}<p class="note">Hit big with Oracle Picks? A thank-you to Nick is always welcome. Venmo @Nickeyknoxx</p><h3 style="font-size:18px;margin:18px 0 8px">Oracle Stats</h3><div class="card" style="border:2px solid var(--red);border-radius:14px;padding:4px 12px 8px;margin:0 0 12px">${vsHtml(g,fair.map(x=>({main:x.main,bonus:x.bonus,date:x.draw})),'Oracle vs Random')}${vsAllHtml(G.map(gg=>[gg,NP.picks.filter(x=>npOk(gg,x)&&!npLate(gg,x)).map(x=>({main:x.main,bonus:x.bonus,date:x.draw}))]))}<p class="note" style="margin:4px 0">Above or below random means the gap is bigger than luck alone would usually give (95% check). A prize-winning pick here means 3 or more numbers, or the bonus ball.</p></div>${stats}${nickLag(g,fair)}${lateN?`<p class="note">${lateN} pick${lateN>1?'s were':' was'} posted after the sales cutoff, so ${lateN>1?'they are':'it is'} left out of these stats.</p>`:''}${allDone.length>1?`<p class="note">All games: ${allDone.join(' · ')}</p>`:''}${g.id==='pb'&&done.length?'<p class="note">Prize tiers are Powerball base prizes, without Power Play.</p>':''}<p class="msg err" id="npMsg"></p>`}
 function npOwnerHtml(){const k=ownerKey();
  return `<details><summary>Oracle Picks owner key</summary><p class="note">${k?'This phone can share picks to Oracle Picks. Picks only go to Oracle Picks when you turn on Share to Oracle Picks while saving, or tap Share on a pick.':'Only for the site owner. Enter the key once and this phone remembers it.'}</p>
  ${k?`<label class="f" style="display:flex;gap:10px;align-items:center;color:var(--ink)"><input type="checkbox" id="npAuto" ${S.settings.npRemember?'checked':''} style="min-height:0;width:22px;height:22px">Keep Share to Oracle Picks on between saves</label><div class="row"><button class="btn" type="button" data-act="npforget">Forget key on this phone</button></div>`
@@ -673,7 +684,7 @@ function renderDraws(){const g=g0();const ds=draws(g);const gd=gameData(g.id);co
 function slotHtml(g,ed,i,isBonus,lbl){const v=isBonus?ed.bonus:ed.main[i];const key=isBonus?'b':i;
  let field;
  if(!isBonus&&g.kind==='teams'){field=`<select id="ed-${g.id}-${key}" data-slot="${key}" aria-label="Team ${i+1}"><option value="">–</option>${TEAMS.map((t,k)=>`<option value="${t}" ${t===v?'selected':''}>${k+1} ${t}</option>`).join('')}</select>`}
- else field=`<input id="ed-${g.id}-${key}" data-slot="${key}" inputmode="numeric" pattern="[0-9]*" maxlength="2" value="${Number.isInteger(v)?v:''}" aria-label="${isBonus?esc(g.bonus.name):'Ball '+(i+1)}">`;
+ else field=`<input id="ed-${g.id}-${key}" data-slot="${key}" inputmode="numeric" pattern="[0-9]*" maxlength="2" min="${isBonus?g.bonus.min:g.min}" max="${isBonus?g.bonus.max:g.max}" placeholder="${isBonus?g.bonus.min+'-'+g.bonus.max:g.min+'-'+g.max}" value="${Number.isInteger(v)?v:''}" aria-label="${isBonus?esc(g.bonus.name)+', '+g.bonus.min+' to '+g.bonus.max:'Ball '+(i+1)+', '+g.min+' to '+g.max}">`;
  return `<div class="slotwrap"><div class="slot${isBonus?' bo':''}"><button type="button" data-step="${key}" data-dir="1" aria-label="Plus">+</button>${field}<button type="button" data-step="${key}" data-dir="-1" aria-label="Minus">−</button></div><span class="lb">${esc(lbl)}</span></div>`}
 function renderNew(){const g=g0();const ed=edOf(g);const from=ed.from&&S.picks[ed.from];
  const lbl=i=>g.kind==='digits'?'Digit '+(i+1):g.kind==='teams'?'Team '+(i+1):'Ball '+(i+1);
@@ -692,8 +703,8 @@ function pickCard(g,p,d){const c=d?compare(g,p,d):null;const par=p.from&&S.picks
  if(c){const tot=c.cells.reduce((s,x)=>s+(x.diff!=null?Math.abs(x.diff):0),0);
   meta=`<strong>${c.hits} of ${g.n} ${g.kind==='digits'?'in place':'matched'}${c.bonus?(c.bonus.hit?' + '+esc(g.bonus.name):''):''}</strong> vs ${esc(dLabel(d.date))}${d.session?' '+esc(d.session):''} · total miss ${tot}`}
  else meta='No draw to compare yet.';
- const del=UI.confirmDel===p.id;
- return `<div class="pick" data-pid="${esc(p.id)}">${p.name?`<div style="font-weight:600;margin-bottom:6px">${esc(p.name)}</div>`:''}<div class="pr">${cells}</div>
+ const del=UI.confirmDel===p.id;const bad=valid(g,p.main,g.bonus?(p.bonus==null?null:Number(p.bonus)):null);
+ return `<div class="pick" data-pid="${esc(p.id)}">${bad?`<p class="msg err" style="margin:0 0 6px">This pick doesn't fit ${esc(g.name)}'s rules: ${esc(bad)} Tap Adjust to fix it, or delete it.</p>`:''}${p.name?`<div style="font-weight:600;margin-bottom:6px">${esc(p.name)}</div>`:''}<div class="pr">${cells}</div>
  <div class="pm">${meta}<br>Saved ${esc(new Date(p.created).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))}${par?` · adjusted from ${esc(pickStr(g,par))}`:''}${pickExtra(g,p)}${HASC&&p._pending&&!ready?'<span class="tag">saved on this phone only</span>':''}</div>
  <div class="row"><button class="btn sm" type="button" data-act="adjust">Adjust ±</button>${p.game==='pb'?`<button class="btn sm" type="button" data-act="dptog" aria-pressed="${p.dp!==false}">Double Play: ${p.dp!==false?'on':'off'}</button>`:''}<button class="btn sm" type="button" data-act="del" style="${del?'border-color:var(--err);color:var(--err)':''}">${del?'Tap again to delete':'Delete'}</button>${npBtn(p)}</div></div>`}
 function picksOf(g){return Object.values(S.picks).filter(p=>p.game===g.id||(g.id==='pbdp'&&p.game==='pb'&&p.dp!==false)).sort((a,b)=>b.created-a.created)}
@@ -810,7 +821,7 @@ function renderMore(){const g=g0();const sts=Object.keys(g.ses[0].cut);const de=
  <label class="f">Or paste backup text<input id="bkText" placeholder="Paste here, then tap Restore"></label>
  <div class="row"><button class="btn" type="button" data-act="bkrestore">Restore</button></div><p class="msg" id="bkMsg"></p></details>
  ${HASC?'':(SB.on?'':npOwnerHtml())+sbSetupHtml()}
- <p class="note" style="margin-top:16px">${HASC?'Picks save to your Claude account, so they follow you to any device.':'Draws for Powerball, Double Play, Mega Millions and Millionaire for Life come from New York State open data (data.ny.gov). Jackpots, the latest draw and who won are read from the official lottery sites (Powerball, Mega Millions, NJ Lottery and PA Lottery) at most once an hour. <a href="live.html">Live data check</a>. Build Dec 28, 6:50 PM.'} This app only keeps track of picks. It doesn't buy tickets.</p>`}
+ <p class="note" style="margin-top:16px">${HASC?'Picks save to your Claude account, so they follow you to any device.':'Draws for Powerball, Double Play, Mega Millions and Millionaire for Life come from New York State open data (data.ny.gov). Jackpots, the latest draw and who won are read from the official lottery sites (Powerball, Mega Millions, NJ Lottery and PA Lottery) at most once an hour. <a href="live.html">Live data check</a>. Build Dec 28, 6:55 PM.'} This app only keeps track of picks. It doesn't buy tickets.</p>`}
 
 // ---------- storage (Claude db, private to you) ----------
 let DB=null,UID=null,ready=false;
@@ -946,7 +957,12 @@ document.addEventListener('change',e=>{const t=e.target;const g=g0();
  if(t.dataset.cut){const[gid,nm,st]=t.dataset.cut.split('|');if(/^\d{2}:\d{2}$/.test(t.value)){S.settings.cut[gid+'|'+nm+'|'+st]=t.value;writeSettings();renderHero()}return}
  if(t.dataset.slot!=null){const inDraw=t.closest('[data-draw]');readEd(g,inDraw?UI.ed['_draw_'+g.id]:edOf(g),inDraw);hotSnap()}
 });
-document.addEventListener('input',e=>{if(e.target.dataset.slot!=null)e.target.value=e.target.tagName==='INPUT'?e.target.value.replace(/\D/g,'').slice(0,2):e.target.value});
+document.addEventListener('input',e=>{const t=e.target;if(t.dataset.slot==null)return;if(t.tagName!=='INPUT')return;let v=t.value.replace(/\D/g,'').slice(0,2);const g=g0();const isB=t.dataset.slot==='b';const lo=isB&&g.bonus?g.bonus.min:g.min,hi=isB&&g.bonus?g.bonus.max:g.max;
+ const m=$(String(t.id).startsWith('ed-d')?'ddMsg':'edMsg');
+ // A number past the top of the range wraps around to the bottom, like the build-by-adding tool: 83 in a 1 to 69 game becomes 14.
+ if(v!==''&&Number(v)>hi){const w=wrapN(Number(v),lo,hi);if(m)m.textContent=`${v} → ${w}. ${isB?'The '+g.bonus.name:(g.kind==='digits'?'Each digit':'Each number')+' in '+g.name} runs ${lo} to ${hi}, so it wrapped around.`;v=String(w)}
+ else if(m&&/wrapped around\.$/.test(m.textContent))m.textContent='';
+ t.value=v});
 
 // ---------- timers, hot reload, auto refresh ----------
 setInterval(()=>{const g=g0();const nd=nextDraw(g);const el=$('cdLeft');if(el&&nd)el.textContent=nd.closed?'Drawing soon':leftStr(nd.left)},20000);
