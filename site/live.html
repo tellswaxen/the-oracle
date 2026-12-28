@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Oracle, live data check</title>
+<style>
+body{font:15px/1.4 -apple-system,system-ui,sans-serif;margin:0;padding:16px;background:#faf5ec;color:#1d1433}
+h1{font-size:20px;margin:0 0 4px;color:#4b2577}
+.g{background:#fff;border-radius:12px;padding:10px 12px;margin:10px 0;border:1px solid #e3d8c6}
+.g h2{font-size:17px;margin:0 0 4px}
+.s{display:inline-block;border-radius:8px;padding:1px 8px;font-size:13px;font-weight:600;color:#fff}
+.live{background:#2e7d32}.partial,.stale{background:#b26a00}.error{background:#b3261e}.manual{background:#6b6b6b}
+pre{white-space:pre-wrap;word-break:break-word;font-size:12px;background:#f4eee4;padding:6px;border-radius:8px;margin:6px 0 0}
+p{margin:4px 0}a{color:#6b3fa0}
+</style>
+</head>
+<body>
+<h1>Live data check</h1>
+<p>What the site read from the official lottery pages, per game. Take a screenshot of anything marked red or orange and send it to Claude so the reader can be fixed.</p>
+<p><a href="./">Back to The Oracle</a></p>
+<div id="out"><p>Loading…</p></div>
+<script>
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const NAMES={pb:'Powerball',pbdp:'Powerball Double Play',mm:'Mega Millions',m4l:'Millionaire for Life',la:'Lotto America',xo:'Powerball Xs & Os',nj6:'NJ Pick-6',de5:'Delaware Play 5'};
+const LABEL={live:'Live',partial:'Draw read, jackpot missed',stale:'Showing last good read',error:'Could not read',manual:'Hand entry'};
+const tm=t=>t?new Date(t).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'never';
+fetch('api/live?debug=1').then(r=>r.json()).then(j=>{
+ const rows=Object.keys(NAMES).map(id=>{const v=(j.games||{})[id];if(!v)return `<div class="g"><h2>${NAMES[id]}</h2><p>No result for this game.</p></div>`;
+  const st=v.stale&&v.status==='live'?'stale':v.status;const d=v.draw;const w=v.winners;
+  return `<div class="g"><h2>${NAMES[id]} <span class="s ${esc(st)}">${esc(LABEL[st]||st)}</span></h2>
+  ${v.jackpot?`<p>Jackpot: <b>${esc(v.jackpot)}</b>${v.cash?`, cash ${esc(v.cash)}`:''}</p>`:''}
+  ${d?`<p>Latest draw ${esc(d.date)}: ${esc((d.main||[]).join(' '))}${d.bonus!=null?' + '+esc(d.bonus):''}${d.multiplier?' ('+esc(d.multiplier)+')':''}</p>`:''}
+  ${w?`<p>Jackpot ${w.jackpotWon===true?'won in '+esc((w.jackpotWhere||[]).join(', ')||'a state not listed'):w.jackpotWon===false?'not won':'not known'}${(w.tiers||[]).length?'; '+w.tiers.map(t=>esc(t.tier)+': '+(t.where&&t.where.length?esc(t.where.join(', ')):'none')).join('; '):''}</p>`:''}
+  ${w&&w.news?`<p>News: ${w.news.map(n=>`<a href="${esc(n.link)}" target="_blank" rel="noopener">${esc(n.title)}</a>`).join(' · ')}</p>`:''}
+  ${v.video?'<p>Draw video found.</p>':''}
+  ${v.error?`<p>${esc(v.error)}</p>`:''}
+  <p style="font-size:12px;color:#555">Source: ${esc(v.source||'none')}${v.http?' (answered '+esc(v.http)+')':''}. Read ${esc(tm(v.readAt))}.</p>
+  ${v.debug?`<pre>${esc(JSON.stringify(v.debug,null,1)).slice(0,1600)}</pre>`:''}</div>`}).join('');
+ document.getElementById('out').innerHTML=`<p>Checked ${esc(tm(j.at))}${j.cached?' (saved copy, refreshes hourly)':''}.</p>${rows}`;
+}).catch(e=>{document.getElementById('out').innerHTML='<p>The live check did not answer. Screenshot this page and send it to Claude.</p>'});
+</script>
+</body>
+</html>

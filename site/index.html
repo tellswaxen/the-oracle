@@ -122,6 +122,7 @@ td small{color:var(--mut);font-weight:500}
 </header>
 <div class="hero"><div id="hero"><p class="sub">Loading…</p></div></div>
 <main>
+  <section id="sWatch"></section>
   <section id="sWelcome"></section>
   <section id="sAcct"></section>
   <section id="sNick"></section>
@@ -147,13 +148,13 @@ const NUM=(g,v)=>g.kind==='teams'?tn(v):v;
 const HASC=typeof window.claude?.use==='function';
 // Rules and times checked on njlottery.com, delottery.com and powerball.com, Dec 28 2026. Times are Eastern.
 const G=[
- {id:'mm',name:'Mega Millions',kind:'balls',n:5,min:1,max:70,bonus:{name:'Mega Ball',min:1,max:24},days:[2,5],ses:[{t:'23:00',cut:{NJ:'22:45',DE:'21:45'}}],price:'$5 a play',fb:'Jackpot not loaded yet'},
- {id:'pb',name:'Powerball',kind:'balls',n:5,min:1,max:69,bonus:{name:'Powerball',min:1,max:26},days:[1,3,6],ses:[{t:'22:59',cut:{NJ:'21:59',DE:'21:45'}}],price:'$2 a play',fb:'Jackpot not loaded yet'},
+ {id:'mm',name:'Mega Millions',kind:'balls',n:5,min:1,max:70,bonus:{name:'Mega Ball',min:1,max:24},days:[2,5],ses:[{t:'23:00',cut:{NJ:'22:45',DE:'21:45'}}],price:'$5 a play',fb:'Jackpot not loaded. Tap Set jackpot.'},
+ {id:'pb',name:'Powerball',kind:'balls',n:5,min:1,max:69,bonus:{name:'Powerball',min:1,max:26},days:[1,3,6],ses:[{t:'22:59',cut:{NJ:'21:59',DE:'21:45'}}],price:'$2 a play',fb:'Jackpot not loaded. Tap Set jackpot.'},
  {id:'pbdp',name:'Powerball Double Play',kind:'balls',n:5,min:1,max:69,bonus:{name:'Powerball',min:1,max:26},days:[1,3,6],ses:[{t:'22:59',cut:{NJ:'21:59',DE:'21:45'}}],price:'$1 add-on, drawn right after Powerball',fb:'Top prize $10 million cash'},
  {id:'m4l',name:'Millionaire for Life',kind:'balls',n:5,min:1,max:58,bonus:{name:'Millionaire Ball',min:1,max:5},days:ALL,ses:[{t:'23:15',cut:{NJ:'22:45'}}],unv:{NJ:1},price:'$5 a play, drawn nightly',fb:'$1 million a year for life'},
- {id:'xo',name:'Powerball Xs & Os',kind:'teams',n:8,days:[0],ses:[{t:'22:00',cut:{NJ:'20:59',DE:'20:59'}}],price:'$5 a play, pick 8 of 32 NFL teams',fb:'Jackpot not loaded yet'},
- {id:'nj6',name:'NJ Pick-6',kind:'balls',n:6,min:1,max:46,bonus:null,days:[1,4,6],ses:[{t:'22:57',cut:{NJ:'22:53'}}],price:'$2 a play',fb:'Jackpot not loaded yet'},
- {id:'la',name:'Lotto America',kind:'balls',n:5,min:1,max:52,bonus:{name:'Star Ball',min:1,max:10},days:[1,3,6],ses:[{t:'23:00',cut:{DE:'21:45'}}],price:'$1 a play (DE)',fb:'Jackpot not loaded yet'},
+ {id:'xo',name:'Powerball Xs & Os',kind:'teams',n:8,days:[0],ses:[{t:'22:00',cut:{NJ:'20:59',DE:'20:59'}}],price:'$5 a play, pick 8 of 32 NFL teams',fb:'Jackpot not loaded. Tap Set jackpot.'},
+ {id:'nj6',name:'NJ Pick-6',kind:'balls',n:6,min:1,max:46,bonus:null,days:[1,4,6],ses:[{t:'22:57',cut:{NJ:'22:53'}}],price:'$2 a play',fb:'Jackpot not loaded. Tap Set jackpot.'},
+ {id:'la',name:'Lotto America',kind:'balls',n:5,min:1,max:52,bonus:{name:'Star Ball',min:1,max:10},days:[1,3,6],ses:[{t:'23:00',cut:{DE:'21:45'}}],price:'$1 a play (DE)',fb:'Jackpot not loaded. Tap Set jackpot.'},
  {id:'de5',name:'Delaware Play 5',kind:'digits',n:5,min:0,max:9,bonus:null,days:ALL,ses:[{nm:'Day',t:'13:58',cut:{DE:'13:40'}},{nm:'Night',t:'19:57',cut:{DE:'19:30'}}],price:'50¢ or $1, two draws a day',fb:'Straight pays $50,000 on $1'}
 ];
 const GM=Object.fromEntries(G.map(g=>[g.id,g]));
@@ -238,7 +239,7 @@ const sgn=n=>n>0?'+'+n:String(n);
 function dfCls(diff){const a=Math.abs(diff);return a===0?'h':a<=2?'n':''}
 
 // ---------- render ----------
-function render(){dpMigrate();renderJack();renderWin();renderVs();renderWelcome();renderScan();renderHot();renderAcct();renderTabs();renderHero();renderNick();renderDraws();renderNew();renderPicks();renderHist();renderPat();renderMore();persist();hotSnap()}
+function render(){dpMigrate();renderWatch();renderJack();renderWin();renderVs();renderWelcome();renderScan();renderHot();renderAcct();renderTabs();renderHero();renderNick();renderDraws();renderNew();renderPicks();renderHist();renderPat();renderMore();persist();hotSnap()}
 // ---------- Oracle Picks and Oracle Stats (shared list served by the site's /api/nicks-picks function) ----------
 let NP=null,NPLIVE=false,NPLOCK=false;const OWN=LS+'-owner';
 const npOwner=()=>SB.on?SB.owner:!!ownerKey();
@@ -281,7 +282,7 @@ function renderNick(){const el=$('sNick');if(!el)return;const g=g0();const own=n
   ${g.id==='pb'?`<li>Prize tiers hit: ${won}</li>`:''}</ul>`}
  else stats=`<p class="empty">Stats show once a shared pick's draw is in.</p>`;
  const allDone=G.map(gg=>{const n=NP.picks.filter(x=>npOk(gg,x)).map(x=>npResult(gg,x)).filter(Boolean);return n.length?`${esc(gg.name)}: ${n.length} checked, best ${Math.max(...n.map(r=>r.c.hits))} of ${gg.n}`:''}).filter(Boolean);
- el.innerHTML=`<h2>Oracle Picks</h2><p class="note" style="margin-top:0">Nick's shared picks. Your own are under My Tickets.</p>${picksHtml}<p class="note">Hit big with Oracle Picks? A thank-you to Nick is always welcome. Venmo @Nickeyknoxx</p><h3 style="font-size:18px;margin:18px 0 8px">Oracle Stats</h3>${stats}${vsHtml(g,all.map(x=>({main:x.main,bonus:x.bonus,date:x.draw})),'Oracle Picks vs random luck')}${nickLag(g,all)}${allDone.length>1?`<p class="note">All games: ${allDone.join(' · ')}</p>`:''}${g.id==='pb'&&done.length?'<p class="note">Prize tiers are Powerball base prizes, without Power Play.</p>':''}<p class="msg err" id="npMsg"></p>`}
+ el.innerHTML=`<h2>Oracle Picks</h2><p class="note" style="margin-top:0">Nick's shared picks. Your own are under My Tickets.</p>${picksHtml}<p class="note">Hit big with Oracle Picks? A thank-you to Nick is always welcome. Venmo @Nickeyknoxx</p><h3 style="font-size:18px;margin:18px 0 8px">Oracle Stats</h3><div class="card" style="border:2px solid var(--red);border-radius:14px;padding:4px 12px 8px;margin:0 0 12px">${vsHtml(g,all.map(x=>({main:x.main,bonus:x.bonus,date:x.draw})),'Oracle vs Random')}${vsAllHtml(G.map(gg=>[gg,NP.picks.filter(x=>npOk(gg,x)).map(x=>({main:x.main,bonus:x.bonus,date:x.draw}))]))}<p class="note" style="margin:4px 0">Above or below random means the gap is bigger than luck alone would usually give (95% check). A prize-winning pick here means 3 or more numbers, or the bonus ball.</p></div>${stats}${nickLag(g,all)}${allDone.length>1?`<p class="note">All games: ${allDone.join(' · ')}</p>`:''}${g.id==='pb'&&done.length?'<p class="note">Prize tiers are Powerball base prizes, without Power Play.</p>':''}<p class="msg err" id="npMsg"></p>`}
 function npOwnerHtml(){const k=ownerKey();
  return `<details><summary>Oracle Picks owner key</summary><p class="note">${k?'This phone can share picks to Oracle Picks. Picks only go to Oracle Picks when you turn on Share to Oracle Picks while saving, or tap Share on a pick.':'Only for the site owner. Enter the key once and this phone remembers it.'}</p>
  ${k?`<label class="f" style="display:flex;gap:10px;align-items:center;color:var(--ink)"><input type="checkbox" id="npAuto" ${S.settings.npRemember?'checked':''} style="min-height:0;width:22px;height:22px">Keep Share to Oracle Picks on between saves</label><div class="row"><button class="btn" type="button" data-act="npforget">Forget key on this phone</button></div>`
@@ -531,7 +532,13 @@ function renderWelcome(){const el=$('sWelcome');if(!el)return;let seen=false;try
 function firstDrawOn(g,day){const ds=draws(g).filter(d=>d.date>=day);return ds.length?ds[ds.length-1]:null}
 function rndModel(g){if(g.kind==='digits')return{E:g.n*0.1,V:g.n*0.1*0.9};const N=g.kind==='teams'?32:(g.max-g.min+1),n=g.n,p=n/N;return{E:n*p,V:n*p*(1-p)*(N-n)/(N-1)}}
 function binTail(k,n,p,upper){let pm=Math.pow(1-p,n),cdf=0,tot=0;for(let i=0;i<=n;i++){if(i>0)pm=pm*(n-i+1)/i*p/(1-p);if(upper?i>=k:i<=k)tot+=pm}return Math.min(1,tot)}
-function vsHtml(g,items,title){const rows=items.map(x=>{const d=x.date?draws(g).find(dd=>dd.date===x.date):(x.day?firstDrawOn(g,x.day):null);return d&&Array.isArray(x.main)&&x.main.length===g.n?compare(g,x,d):null}).filter(Boolean);
+const TIERG={pb:1,pbdp:1,mm:1,la:1};
+function pPrize(g){const N=g.max-g.min+1,n=g.n;const C=(a,b)=>{let r=1;for(let i=0;i<b;i++)r=r*(a-i)/(i+1);return r};const pb=1/(g.bonus.max-g.bonus.min+1);let pNo=0;for(let m=0;m<=2;m++)pNo+=C(n,m)*C(N-n,n-m)/C(N,n);return 1-pNo*(1-pb)}
+function vsRows(g,items){return items.map(x=>{const d=x.date?draws(g).find(dd=>dd.date===x.date):(x.day?firstDrawOn(g,x.day):null);return d&&Array.isArray(x.main)&&x.main.length===g.n?compare(g,x,d):null}).filter(Boolean)}
+function vsAllHtml(byGame){let k=0,obs=0,E=0,V=0;const parts=[];for(const[g,items]of byGame){const rows=vsRows(g,items);if(!rows.length)continue;const m=rndModel(g);k+=rows.length;obs+=rows.reduce((s,c)=>s+c.hits,0);E+=rows.length*m.E;V+=rows.length*m.V;parts.push(g.name)}
+ if(parts.length<2)return'';const z=(obs-E)/Math.sqrt(V);const v=k<10?'too few picks to tell':z>=1.96?'above random':z<=-1.96?'below random':'in line with random';
+ return `<p class="note"><b>All games:</b> ${obs} numbers matched across ${k} picks, where random picks would match about ${E.toFixed(1)} <span class="tag">${v}</span></p>`}
+function vsHtml(g,items,title){const rows=vsRows(g,items);
  const k=rows.length;const head=`<h3 style="font-size:18px;margin:16px 0 6px">${esc(title)}</h3>`;
  if(!k)return `${head}<p class="empty">Shows once a pick has a draw to compare with. Each pick counts against its own draw.</p>`;
  const m=rndModel(g);const obs=rows.reduce((s,c)=>s+c.hits,0);const z=(obs-k*m.E)/Math.sqrt(k*m.V);const word=g.kind==='digits'?'in place':'matched';
@@ -540,16 +547,51 @@ function vsHtml(g,items,title){const rows=items.map(x=>{const d=x.date?draws(g).
  let bon='';if(g.bonus){const p=1/(g.bonus.max-g.bonus.min+1);const bh=rows.filter(c=>c.bonus&&c.bonus.hit).length;const bk=rows.filter(c=>c.bonus).length;
   if(bk){const bv=bk<10?'too few picks to tell':binTail(bh,bk,p,true)<0.025?'above random':binTail(bh,bk,p,false)<0.025?'below random':'in line with random';
    bon=`<li>${esc(g.bonus.name)}: hit ${bh} of ${bk}, where random picks would hit about ${(bk*p).toFixed(bk*p<1?2:1)} ${tag(bv)}</li>`}}
- return `${head}<ul class="note" style="margin:6px 0;padding-left:18px"><li>${(obs/k).toFixed(2)} ${word} per pick, where random picks average ${m.E.toFixed(2)} ${tag(v)}</li>${bon}<li>Based on ${k} pick${k>1?'s':''}, each checked against its own draw.${few?' The label needs at least 10.':''}</li></ul>`}
+ let tiers='';if(TIERG[g.id]&&g.bonus){const p=pPrize(g);const th=rows.filter(c=>c.hits>=3||(c.bonus&&c.bonus.hit)).length;const tv=k<10?'too few picks to tell':binTail(th,k,p,true)<0.025?'above random':binTail(th,k,p,false)<0.025?'below random':'in line with random';
+  tiers=`<li>Prize-winning picks: ${th} of ${k}, where random picks would win about ${(k*p).toFixed(k*p<1?2:1)} ${tag(tv)}</li>`}
+ return `${head}<ul class="note" style="margin:6px 0;padding-left:18px"><li>${(obs/k).toFixed(2)} ${word} per pick, where random picks average ${m.E.toFixed(2)} ${tag(v)}</li>${bon}${tiers}<li>Based on ${k} pick${k>1?'s':''}, each checked against its own draw.${few?' The label needs at least 10.':''}</li></ul>`}
 function renderVs(){const el=$('sVs');if(!el)return;const g=g0();
  el.innerHTML=vsHtml(g,picksOf(g).map(p=>({main:p.main,bonus:p.bonus,date:p.drawDate||null,day:etDay(p.created)})),'You vs random luck')+'<p class="note">Above or below random means the gap is bigger than luck alone would usually give (95% check).</p>'}
+// ---------- Live jackpots, winners and draw videos from the site's /api/live function (website only) ----------
+let LIVE=null;
+const LIVE_LINK={pb:'https://www.powerball.com/',pbdp:'https://www.powerball.com/double-play',la:'https://www.powerball.com/lotto-america',m4l:'https://www.powerball.com/millionaire-for-life',mm:'https://www.megamillions.com/Winning-Numbers/Watch-Latest-Draw.aspx',xo:'https://www.njlottery.com/',nj6:'https://www.njlottery.com/',de5:'https://www.delottery.com/'};
+const WATCH_NOTE={pb:'Powerball posts each drawing\'s video on its results page after the draw.',pbdp:'Double Play is drawn right after Powerball, and its video goes up on the official site.',la:'Lotto America posts each drawing\'s video on its results page after the draw.',m4l:'Millionaire for Life posts each drawing\'s video on its results page after the draw.',mm:'Mega Millions posts the latest drawing video on its site.',xo:'No official video to show here yet, so the button opens the lottery\'s site.',nj6:'No official video to show here yet, so the button opens the lottery\'s site.',de5:'No official video to show here yet, so the button opens the lottery\'s site.'};
+const hostOf=u=>String(u||'').replace(/^https:\/\//,'').split('/')[0];
+const tmStr=t=>new Date(t).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+async function liveLoad(){if(HASC)return;UI.liveBusy=true;renderHero();
+ try{const r=await fetch('/api/live');if(!r.ok)throw new Error('http '+r.status);const j=await r.json();if(!j||typeof j.games!=='object')throw new Error('bad');LIVE=j;liveApply(j)}catch(e){LIVE={games:{},failed:true}}
+ UI.liveBusy=false;render()}
+function liveApply(j){for(const[id,v]of Object.entries(j.games||{})){const g=GM[id];if(!g||!v||typeof v!=='object')continue;const gd=gameData(id);const t=Number(v.readAt)||Number(j.at)||Date.now();
+ if(typeof v.jackpot==='string'&&v.jackpot.length<60&&!(gd.jpManualAt&&gd.jpManualAt>t)){gd.jackpot=v.jackpot;gd.cash=typeof v.cash==='string'&&v.cash.length<60?v.cash:null;gd.liveAt=t}
+ const d=v.draw;const okD=d&&typeof d.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d.date)&&Array.isArray(d.main)&&d.main.length===g.n;
+ if(okD)mergeDraws(g,[{date:d.date,session:null,main:d.main,bonus:d.bonus,multiplier:typeof d.multiplier==='string'?d.multiplier:null,src:'official'}]);
+ const w=v.winners;if(okD&&w&&typeof w==='object'&&(!w.date||w.date===d.date)){gd.winners=gd.winners||{};const k=d.date+'|';const old=gd.winners[k];
+  if(!old||old.src!=='manual'){const c=winClean({jackpotWon:w.jackpotWon,jackpotWhere:w.jackpotWhere,tiers:w.tiers,news:w.news,sources:[v.resultsUrl||v.source].filter(Boolean),src:'official'});if(c){c.at=t;gd.winners[k]=c}}}
+ if(typeof v.video==='string'&&/^[A-Za-z0-9_-]{11}$/.test(v.video))gd.video={id:v.video,date:okD?d.date:null};
+ try{writeGame(id)}catch(e){}}persist()}
+function liveLine(g){if(HASC)return'';if(UI.liveBusy&&!LIVE)return'Checking the official jackpot…';if(!LIVE)return'';
+ if(LIVE.failed)return'Couldn\'t reach the live jackpot check. Tap Set jackpot to enter it.';const v=(LIVE.games||{})[g.id];if(!v)return'';const h=hostOf(v.source);const gd=gameData(g.id);
+ if(v.status==='manual')return esc(v.error||'');
+ if(gd.jpManualAt&&gd.liveAt&&gd.jpManualAt>gd.liveAt)return'Showing the jackpot you set.';
+ if(v.status==='live'&&!v.stale)return`Jackpot from ${esc(h)}, checked ${esc(tmStr(v.readAt||LIVE.at))}.`;
+ if(v.jackpot)return`Couldn't read ${esc(h)} just now. Showing the jackpot from ${esc(tmStr(v.readAt||LIVE.at))}.`;
+ return`Couldn't read the jackpot from ${esc(h||'the official site')}. Tap Set jackpot to enter it.`}
+function renderWatch(){const el=$('sWatch');if(!el)return;if(HASC){el.innerHTML='';return}const g=g0();const gd=gameData(g.id);const link=LIVE_LINK[g.id];const nd=nextDraw(g);
+ const until=nd?nd.drawAt-etWall():null;const soon=until!=null&&until<=30*6e4;const v=gd.video;
+ let h='<h2>Watch the draw</h2>';
+ if(soon)h+=`<p class="note"><b>${until>0?'Drawing in '+leftStr(until):'Drawing now'}</b>, at ${fmtTime(nd.se.t)} ET.</p>`;
+ if(v&&v.id)h+=`<p class="note" style="margin:4px 0 8px">${v.date?'Latest drawing, '+esc(dLabel(v.date)):'Latest drawing'}, from the official site.</p><div style="position:relative;padding-top:56.25%;border-radius:12px;overflow:hidden;background:#000"><iframe src="https://www.youtube-nocookie.com/embed/${v.id}" title="${esc(g.name)} drawing video" loading="lazy" allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen style="position:absolute;inset:0;width:100%;height:100%;border:0"></iframe></div>`;
+ h+=`<p class="note">${esc(WATCH_NOTE[g.id]||'')}</p>`;
+ if(link)h+=`<div class="row"><a class="btn" href="${link}" target="_blank" rel="noopener">Watch on ${esc(hostOf(link))}</a></div>`;
+ el.innerHTML=h}
 // ---------- Who won: jackpot winners, where they were sold, and big secondary prizes, per draw ----------
 const WIN_SITE={pb:'https://www.powerball.com',pbdp:'https://www.powerball.com',mm:'https://www.megamillions.com',m4l:'https://www.njlottery.com',xo:'https://www.njlottery.com',nj6:'https://www.njlottery.com',la:'https://www.delottery.com',de5:'https://www.delottery.com'};
 const winKey=d=>d.date+'|'+(d.session||'');
 const wStr=(v,n)=>String(v==null?'':v).replace(/\s+/g,' ').trim().slice(0,n);
 function winClean(v){if(!v||typeof v!=='object')return null;const arr=x=>Array.isArray(x)?x.map(y=>wStr(y,80)).filter(Boolean).slice(0,10):[];
  const tiers=(Array.isArray(v.tiers)?v.tiers:[]).slice(0,8).map(t=>({tier:wStr(t&&t.tier,60),count:Number.isInteger(t&&t.count)?t.count:(t&&/^\d+$/.test(String(t.count))?+t.count:null),where:arr(t&&t.where)})).filter(t=>t.tier);
- return{jackpotWon:v.jackpotWon===true?true:v.jackpotWon===false?false:null,jackpotWhere:arr(v.jackpotWhere),tiers,sources:arr(v.sources).filter(u=>/^https:\/\/[^\s"'<>]+$/.test(u)).slice(0,4),at:Date.now(),src:v.src==='manual'?'manual':'claude'}}
+ return{jackpotWon:v.jackpotWon===true?true:v.jackpotWon===false?false:null,jackpotWhere:arr(v.jackpotWhere),tiers,sources:arr(v.sources).filter(u=>/^https:\/\/[^\s"'<>]+$/.test(u)).slice(0,4),at:Date.now(),src:v.src==='manual'?'manual':v.src==='official'?'official':'claude',news:newsClean(v.news)}}
+function newsClean(a){return(Array.isArray(a)?a:[]).filter(x=>x&&typeof x.link==='string'&&/^https:\/\/[^\s"'<>]+$/.test(x.link)&&x.title).slice(0,3).map(x=>({title:wStr(x.title,200),link:x.link,source:wStr(x.source,80),date:/^\d{4}-\d{2}-\d{2}$/.test(x.date)?x.date:null}))}
 function winManualParse(lines){return lines.split(/\n+/).map(l=>l.trim()).filter(Boolean).slice(0,8).map(l=>{const m=l.match(/^(.*?):\s*(\d+)?\s*(?:\((.*)\))?\s*$/);if(!m)return{tier:wStr(l,60),count:null,where:[]};return{tier:wStr(m[1],60),count:m[2]?+m[2]:null,where:(m[3]||'').split(/,\s*/).map(x=>wStr(x,80)).filter(Boolean)}})}
 function renderWin(){const el=$('sWin');if(!el)return;const g=g0();const d=selDraw(g);
  if(!d){el.innerHTML='';return}const gd=gameData(g.id);const w=(gd.winners||{})[winKey(d)];const busy=UI.winBusy===g.id+winKey(d);
@@ -563,7 +605,8 @@ function renderWin(){const el=$('sWin');if(!el)return;const g=g0();const d=selDr
  if(w){body+=`<p style="margin:4px 0"><b>Jackpot:</b> ${w.jackpotWon===true?`won${w.jackpotWhere.length?', sold in '+w.jackpotWhere.map(esc).join('; '):', where it was sold isn\'t published yet'}`:w.jackpotWon===false?'no jackpot winner':'not known yet'}</p>`;
   if(w.tiers.length)body+=`<ul class="note" style="margin:4px 0;padding-left:18px">${w.tiers.map(x=>`<li>${esc(x.tier)}: ${x.count!=null?x.count+' winner'+(x.count===1?'':'s'):'count not published'}${x.where.length?' ('+x.where.map(esc).join(', ')+')':''}</li>`).join('')}</ul>`;
   else body+='<p class="note">No other big prizes listed.</p>';
-  body+=`<p class="note">${w.src==='manual'?'Entered by hand':'Found by Claude'} ${esc(new Date(w.at).toLocaleString([],{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))}. ${w.sources.length?'Sources: '+w.sources.map(u=>`<a href="${esc(u)}" target="_blank" rel="noopener">${esc(u.replace(/^https:\/\//,'').split('/')[0])}</a>`).join(' '):''}</p>`}
+  if(w.news&&w.news.length)body+=`<p class="note" style="margin:6px 0 2px"><b>From news, unconfirmed:</b></p><ul class="note" style="margin:0;padding-left:18px">${w.news.map(x=>`<li><a href="${esc(x.link)}" target="_blank" rel="noopener">${esc(x.title)}</a>${x.source?' ('+esc(x.source)+')':''}</li>`).join('')}</ul>`;
+  body+=`<p class="note">${w.src==='manual'?'Entered by hand':w.src==='official'?'States and prizes from the official results, read':'Found by Claude'} ${esc(new Date(w.at).toLocaleString([],{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))}. ${w.sources.length?'Sources: '+w.sources.map(u=>`<a href="${esc(u)}" target="_blank" rel="noopener">${esc(u.replace(/^https:\/\//,'').split('/')[0])}</a>`).join(' '):''}</p>`}
  else body=`<p class="note">${typeof winFetch==='function'?'Not checked yet.':'Add who won from the official results, or check them at the link below.'}</p>`;
  const site=WIN_SITE[g.id];
  el.innerHTML=`${head}${body}<div class="row">${typeof winFetch==='function'?`<button class="btn" type="button" data-act="wincheck" ${busy?'disabled':''}>${busy?'Checking…':w?'Check again':'Check who won'}</button>`:''}<button class="btn" type="button" data-act="winedit">${w?'Edit':'Add who won'}</button></div>
@@ -617,7 +660,7 @@ function renderHero(){const g=g0();const gd=gameData(g.id);const nd=nextDraw(g);
  <div class="cut">${cd}${seg}</div>
  <div class="row" style="margin-top:12px">${HASC||NY[g.id]?`<button class="hbtn" type="button" data-act="upd" ${busy?'disabled':''}>${busy?'Updating…':HASC?'Update draws and jackpot':'Update draws'}</button>`:''}<button class="hbtn" type="button" data-act="jpedit">Set jackpot</button></div>
  ${UI.jpEdit===g.id?`<div class="row" style="margin-top:10px"><input id="jpIn" maxlength="40" value="${esc(gd.jackpot||'')}" placeholder="Like $128 Million" style="min-height:44px;border-radius:10px;border:0;padding:0 10px;font-size:16px;color:#10141a;flex:1 1 180px"><button class="hbtn" type="button" data-act="jpsave">Save</button></div>`:''}
- <p class="sub" style="font-size:13px;margin:8px 0 0">${upd}</p>${UI.msg[g.id]?`<p class="sub" style="font-size:13px;margin:4px 0 0">${esc(UI.msg[g.id])}</p>`:''}`}
+ <p class="sub" style="font-size:13px;margin:8px 0 0">${upd}</p>${liveLine(g)?`<p class="sub" style="font-size:13px;margin:4px 0 0">${liveLine(g)}</p>`:''}${UI.msg[g.id]?`<p class="sub" style="font-size:13px;margin:4px 0 0">${esc(UI.msg[g.id])}</p>`:''}`}
 const inner=(g,v)=>g.kind==='teams'?`${esc(v)}<small>${tn(v)}</small>`:esc(v);
 function ballsHtml(g,main,bonus){return `<div class="balls">${main.map(v=>`<span class="b${g.kind==='teams'?' t':''}">${inner(g,v)}</span>`).join('')}${g.bonus&&bonus!=null?`<span class="b bo">${esc(bonus)}</span>`:''}</div>`}
 function selDraw(g){const ds=draws(g);if(!ds.length)return null;const i=Math.min(UI.sel[g.id]||0,ds.length-1);return ds[i]}
@@ -765,7 +808,7 @@ function renderMore(){const g=g0();const sts=Object.keys(g.ses[0].cut);const de=
  <label class="f">Or paste backup text<input id="bkText" placeholder="Paste here, then tap Restore"></label>
  <div class="row"><button class="btn" type="button" data-act="bkrestore">Restore</button></div><p class="msg" id="bkMsg"></p></details>
  ${HASC?'':(SB.on?'':npOwnerHtml())+sbSetupHtml()}
- <p class="note" style="margin-top:16px">${HASC?'Picks save to your Claude account, so they follow you to any device.':'Powerball, Double Play, Mega Millions and Millionaire for Life draws come from New York State open data (data.ny.gov). Other games and all jackpots are entered by hand.'} This app only keeps track of picks. It doesn't buy tickets.</p>`}
+ <p class="note" style="margin-top:16px">${HASC?'Picks save to your Claude account, so they follow you to any device.':'Draws for Powerball, Double Play, Mega Millions and Millionaire for Life come from New York State open data (data.ny.gov). Jackpots, the latest draw and who won are read from the official lottery sites at most once an hour. <a href="live.html">Live data check</a>'} This app only keeps track of picks. It doesn't buy tickets.</p>`}
 
 // ---------- storage (Claude db, private to you) ----------
 let DB=null,UID=null,ready=false;
@@ -830,7 +873,7 @@ document.addEventListener('click',async e=>{const t=e.target.closest('button,[da
  if(t.dataset.tab){S.tab=t.dataset.tab;UI.confirmDel=null;render();autoRefresh();scrollTo({top:0});return}
  if(t.dataset.st){S.settings.state[g.id]=t.dataset.st;writeSettings();render();return}
  if(t.dataset.sel!=null){UI.sel[g.id]=+t.dataset.sel;renderDraws();renderPicks();return}
- if(t.id==='updAll'){t.disabled=true;t.textContent='Updating…';for(const x of G){if(HASC||NY[x.id])await update(x,false)}t.disabled=false;t.textContent='Update all';return}
+ if(t.id==='updAll'){t.disabled=true;t.textContent='Updating…';for(const x of G){if(HASC||NY[x.id])await update(x,false)}if(!HASC)await liveLoad();t.disabled=false;t.textContent='Update all';return}
  if(t.dataset.step!=null){const inDraw=t.closest('[data-draw]');const ed=inDraw?UI.ed['_draw_'+g.id]:edOf(g);readEd(g,ed,inDraw);const k=t.dataset.step;step(g,ed,k==='b'?0:+k,+t.dataset.dir,k==='b');if(inDraw)renderMore();else renderNew();
   const f=$((inDraw?'ed-d'+g.id:'ed-'+g.id)+'-'+k);if(f)f.focus({preventScroll:true});hotSnap();return}
  const act=t.dataset.act;if(!act)return;
@@ -857,9 +900,9 @@ document.addEventListener('click',async e=>{const t=e.target.closest('button,[da
  if(act==='npdel'){const id=t.dataset.npid;t.disabled=true;try{await npPost({action:'remove',id});renderNick();renderPicks()}catch(e){const m=$('npMsg');if(m)m.textContent=e.message;t.disabled=false}return}
  if(act==='npshare'||act==='npunshare'){const c=t.closest('[data-pid]');const pp=c&&S.picks[c.dataset.pid];if(!pp)return;t.disabled=true;
   try{if(act==='npshare')await npShare(g,pp);else await npPost({action:'remove',id:pp.id});renderNick();renderPicks()}catch(e){t.disabled=false;const m=$('npMsg');if(m){m.textContent=e.message;m.scrollIntoView({block:'center'})}}return}
- if(act==='upd'){update(g,false);return}
+ if(act==='upd'){update(g,false);if(!HASC)liveLoad();return}
  if(act==='jpedit'){UI.jpEdit=UI.jpEdit===g.id?null:g.id;renderHero();const i=$('jpIn');if(i)i.focus();return}
- if(act==='jpsave'){const v=($('jpIn')||{}).value||'';const gd=gameData(g.id);gd.jackpot=v.trim().slice(0,40)||null;gd.cash=null;UI.jpEdit=null;writeGame(g.id);render();return}
+ if(act==='jpsave'){const v=($('jpIn')||{}).value||'';const gd=gameData(g.id);gd.jackpot=v.trim().slice(0,40)||null;gd.cash=null;gd.jpManualAt=Date.now();UI.jpEdit=null;writeGame(g.id);render();return}
  if(act==='bkcopy'){const txt=JSON.stringify(backup());try{await navigator.clipboard.writeText(txt);$('bkMsg').textContent='Backup copied. Paste it into a note or a message to yourself.'}catch(e){$('bkText').value=txt;$('bkMsg').textContent='Copy did not work here. The backup text is in the paste box below: select it all and copy.'}return}
  if(act==='bkdl'){const blob=new Blob([JSON.stringify(backup(),null,1)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='lottery-picks-backup-'+isoDay(etWall())+'.json';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000);$('bkMsg').textContent='Saved. On iPhone, choose Save to Files.';return}
  if(act==='bkrestore'){let txt=($('bkText')||{}).value||'';const fi=$('bkFile');if(!txt.trim()&&fi&&fi.files[0])txt=await fi.files[0].text();restore(txt);return}
@@ -908,7 +951,7 @@ setInterval(()=>{const g=g0();const nd=nextDraw(g);const el=$('cdLeft');if(el&&n
 function hotSnap(){try{window.claude?.hot?.snapshot?.(()=>({tab:S.tab,ed:UI.ed}))}catch(e){}}
 function autoRefresh(){const g=g0();const gd=gameData(g.id);let ok=!HASC&&!!NY[g.id];try{ok=ok||(HASC&&localStorage.getItem(LS+'-sampled')==='1')}catch(e){}
  if(ok&&!UI.busy[g.id]&&(!gd.updatedAt||Date.now()-gd.updatedAt>6*36e5))update(g,false)}
-function start(d){if(d&&d.tab&&GM[d.tab])S.tab=d.tab;if(d&&d.ed)UI.ed=d.ed;render();loadNick();sbInit();initDb();setTimeout(autoRefresh,1500)}
+function start(d){if(d&&d.tab&&GM[d.tab])S.tab=d.tab;if(d&&d.ed)UI.ed=d.ed;render();loadNick();sbInit();initDb();setTimeout(autoRefresh,1500);if(!HASC)setTimeout(liveLoad,600)}
 const h=window.claude?.hot;if(h&&h.ready)h.ready(start);else start(h?.data??{});
 }
 </script>
