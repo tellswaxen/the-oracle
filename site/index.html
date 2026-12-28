@@ -128,6 +128,7 @@ td small{color:var(--mut);font-weight:500}
   <section id="sNick"></section>
   <section id="sDraws"></section>
   <section id="sWin"></section>
+  <section id="sLast"></section>
   <section id="sJack"></section>
   <section id="sNew"></section>
   <section id="sScan"></section>
@@ -241,7 +242,7 @@ const sgn=n=>n>0?'+'+n:String(n);
 function dfCls(diff){const a=Math.abs(diff);return a===0?'h':a<=2?'n':''}
 
 // ---------- render ----------
-function render(){dpMigrate();renderWatch();renderJack();renderWin();renderVs();renderWelcome();renderScan();renderHot();renderAcct();renderTabs();renderHero();renderNick();renderDraws();renderNew();renderPicks();renderHist();renderPat();renderMore();persist();hotSnap()}
+function render(){dpMigrate();renderWatch();renderLast();renderJack();renderWin();renderVs();renderWelcome();renderScan();renderHot();renderAcct();renderTabs();renderHero();renderNick();renderDraws();renderNew();renderPicks();renderHist();renderPat();renderMore();persist();hotSnap()}
 // ---------- Oracle Picks and Oracle Stats (shared list served by the site's /api/nicks-picks function) ----------
 let NP=null,NPLIVE=false,NPLOCK=false;const OWN=LS+'-owner';
 const npOwner=()=>SB.on?SB.owner:!!ownerKey();
@@ -610,6 +611,25 @@ function renderWatch(){const el=$('sWatch');if(!el)return;if(HASC){el.innerHTML=
  h+=`<p class="note">${esc(WATCH_NOTE[g.id]||'')}</p>`;
  if(link)h+=`<div class="row"><a class="btn" href="${link}" target="_blank" rel="noopener">Watch on ${esc(hostOf(link))}</a></div>`;
  el.innerHTML=h}
+// ---------- Last jackpot winner per game, from the site's /api/lastwin function (website only) ----------
+let LASTWIN=null;
+async function lastLoad(){if(HASC)return;try{const r=await fetch('/api/lastwin');if(!r.ok)throw new Error('http '+r.status);const j=await r.json();if(!j||typeof j.games!=='object')throw new Error('bad');LASTWIN=j;
+ if(Object.values(j.games).some(v=>v&&v.status==='searching')&&!UI.lastRetry){UI.lastRetry=1;window.setTimeout(()=>{UI.lastRetry=0;lastLoad()},4000)}}catch(e){LASTWIN=LASTWIN||{games:{},failed:true}}renderLast()}
+function renderLast(){const el=$('sLast');if(!el)return;if(HASC){el.innerHTML='';return}const g=g0();const head='<h2>Last jackpot winner</h2>';
+ if(!LASTWIN){el.innerHTML=head+'<p class="note">Checking…</p>';return}
+ if(LASTWIN.failed){el.innerHTML=head+'<p class="note">Couldn\'t reach the winner check just now.</p>';return}
+ const v=(LASTWIN.games||{})[g.id];
+ if(!v){el.innerHTML=head+'<p class="note">Not tracked for this game yet.</p>';return}
+ if(v.status!=='found'){el.innerHTML=head+`<p class="note">${esc(v.status==='error'?'Couldn\'t read the official results just now.':v.note||'Not found yet.')}</p>`;return}
+ const main=Array.isArray(v.main)?v.main.map(Number).filter(Number.isInteger):[];const okBalls=main.length===g.n;
+ const st=(v.states||[]).filter(x=>/^[A-Z]{2}$/.test(x));
+ const src=(v.sources||[]).filter(u=>/^https:\/\/[^\s"'<>]+$/.test(u)).slice(0,3);
+ const nw=(Array.isArray(v.news)?v.news:[]).filter(x=>x&&typeof x.link==='string'&&/^https:\/\/[^\s"'<>]+$/.test(x.link)).slice(0,3);
+ el.innerHTML=`${head}<p style="margin:4px 0"><b>${esc(dLabel(String(v.date)))}</b>${v.jackpot?', '+esc(String(v.jackpot).slice(0,40)):''}${Number.isInteger(v.drawsSince)?` · ${v.drawsSince} draw${v.drawsSince===1?'':'s'} since`:''}</p>
+ ${okBalls?ballsHtml(g,main,g.bonus&&v.bonus!=null?Number(v.bonus):null):''}
+ <ul class="note" style="margin:6px 0;padding-left:18px"><li>Won in: ${st.length?esc(st.join(', ')):'state not published by the source'}${v.winners>1?` (${Number(v.winners)} winning tickets)`:''}</li><li>Where the ticket was sold: ${v.location?esc(String(v.location).slice(0,120)):'location not confirmed by an official source'}</li></ul>
+ ${nw.length?`<p class="note" style="margin:6px 0 2px"><b>From news, unconfirmed:</b></p><ul class="note" style="margin:0;padding-left:18px">${nw.map(x=>`<li><a href="${esc(x.link)}" target="_blank" rel="noopener">${esc(String(x.title).slice(0,200))}</a>${x.source?' ('+esc(String(x.source).slice(0,80))+')':''}</li>`).join('')}</ul>`:''}
+ ${src.length?`<p class="note">Official source: ${src.map(u=>`<a href="${esc(u)}" target="_blank" rel="noopener">${esc(hostOf(u))}</a>`).join(' ')}</p>`:''}`}
 // ---------- Who won: jackpot winners, where they were sold, and big secondary prizes, per draw ----------
 const WIN_SITE={jc5:'https://www.njlottery.com',th:'https://www.palottery.pa.gov',pb:'https://www.powerball.com',pbdp:'https://www.powerball.com',mm:'https://www.megamillions.com',m4l:'https://www.njlottery.com',xo:'https://www.njlottery.com',nj6:'https://www.njlottery.com',la:'https://www.delottery.com',de5:'https://www.delottery.com'};
 const winKey=d=>d.date+'|'+(d.session||'');
@@ -834,7 +854,7 @@ function renderMore(){const g=g0();const sts=Object.keys(g.ses[0].cut);const de=
  <label class="f">Or paste backup text<input id="bkText" placeholder="Paste here, then tap Restore"></label>
  <div class="row"><button class="btn" type="button" data-act="bkrestore">Restore</button></div><p class="msg" id="bkMsg"></p></details>
  ${HASC?'':(SB.on?'':npOwnerHtml())+sbSetupHtml()}
- <p class="note" style="margin-top:16px">${HASC?'Picks save to your Claude account, so they follow you to any device.':'Draws for Powerball, Double Play, Mega Millions and Millionaire for Life come from New York State open data (data.ny.gov). Jackpots, the latest draw and who won are read from the official lottery sites (Powerball, Mega Millions, NJ Lottery and PA Lottery) at most once an hour. <a href="live.html">Live data check</a>. Build Dec 28, 7:00 PM.'} This app only keeps track of picks. It doesn't buy tickets.</p>`}
+ <p class="note" style="margin-top:16px">${HASC?'Picks save to your Claude account, so they follow you to any device.':'Draws for Powerball, Double Play, Mega Millions and Millionaire for Life come from New York State open data (data.ny.gov). Jackpots, the latest draw and who won are read from the official lottery sites (Powerball, Mega Millions, NJ Lottery and PA Lottery) at most once an hour. <a href="live.html">Live data check</a>. Build Dec 28, 7:05 PM.'} This app only keeps track of picks. It doesn't buy tickets.</p>`}
 
 // ---------- storage (Claude db, private to you) ----------
 let DB=null,UID=null,ready=false;
@@ -982,7 +1002,7 @@ setInterval(()=>{const g=g0();const nd=nextDraw(g);const el=$('cdLeft');if(el&&n
 function hotSnap(){try{window.claude?.hot?.snapshot?.(()=>({tab:S.tab,ed:UI.ed}))}catch(e){}}
 function autoRefresh(){const g=g0();const gd=gameData(g.id);let ok=!HASC&&!!NY[g.id];try{ok=ok||(HASC&&localStorage.getItem(LS+'-sampled')==='1')}catch(e){}
  if(ok&&!UI.busy[g.id]&&(!gd.updatedAt||Date.now()-gd.updatedAt>6*36e5))update(g,false)}
-function start(d){if(d&&d.tab&&GM[d.tab])S.tab=d.tab;if(d&&d.ed)UI.ed=d.ed;render();loadNick();sbInit();initDb();setTimeout(autoRefresh,1500);if(!HASC)setTimeout(liveLoad,600)}
+function start(d){if(d&&d.tab&&GM[d.tab])S.tab=d.tab;if(d&&d.ed)UI.ed=d.ed;render();loadNick();sbInit();initDb();setTimeout(autoRefresh,1500);if(!HASC){setTimeout(liveLoad,600);setTimeout(lastLoad,1200)}}
 const h=window.claude?.hot;if(h&&h.ready)h.ready(start);else start(h?.data??{});
 }
 </script>
