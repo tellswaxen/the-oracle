@@ -122,6 +122,7 @@ td small{color:var(--mut);font-weight:500}
 </header>
 <div class="hero"><div id="hero"><p class="sub">Loading…</p></div></div>
 <main>
+  <section id="sWelcome"></section>
   <section id="sAcct"></section>
   <section id="sNick"></section>
   <section id="sDraws"></section>
@@ -234,7 +235,7 @@ const sgn=n=>n>0?'+'+n:String(n);
 function dfCls(diff){const a=Math.abs(diff);return a===0?'h':a<=2?'n':''}
 
 // ---------- render ----------
-function render(){dpMigrate();renderScan();renderHot();renderAcct();renderTabs();renderHero();renderNick();renderDraws();renderNew();renderPicks();renderHist();renderPat();renderMore();persist();hotSnap()}
+function render(){dpMigrate();renderWelcome();renderScan();renderHot();renderAcct();renderTabs();renderHero();renderNick();renderDraws();renderNew();renderPicks();renderHist();renderPat();renderMore();persist();hotSnap()}
 // ---------- Oracle Picks and Oracle Stats (shared list served by the site's /api/nicks-picks function) ----------
 let NP=null,NPLIVE=false,NPLOCK=false;const OWN=LS+'-owner';
 const npOwner=()=>SB.on?SB.owner:!!ownerKey();
@@ -277,7 +278,7 @@ function renderNick(){const el=$('sNick');if(!el)return;const g=g0();const own=n
   ${g.id==='pb'?`<li>Prize tiers hit: ${won}</li>`:''}</ul>`}
  else stats=`<p class="empty">Stats show once a shared pick's draw is in.</p>`;
  const allDone=G.map(gg=>{const n=NP.picks.filter(x=>npOk(gg,x)).map(x=>npResult(gg,x)).filter(Boolean);return n.length?`${esc(gg.name)}: ${n.length} checked, best ${Math.max(...n.map(r=>r.c.hits))} of ${gg.n}`:''}).filter(Boolean);
- el.innerHTML=`<h2>Oracle Picks</h2>${picksHtml}<p class="note">Hit big with Oracle Picks? A thank-you to Nick is always welcome. Venmo @Nickeyknoxx</p><h3 style="font-size:18px;margin:18px 0 8px">Oracle Stats</h3>${stats}${nickLag(g,all)}${allDone.length>1?`<p class="note">All games: ${allDone.join(' · ')}</p>`:''}${g.id==='pb'&&done.length?'<p class="note">Prize tiers are Powerball base prizes, without Power Play.</p>':''}<p class="msg err" id="npMsg"></p>`}
+ el.innerHTML=`<h2>Oracle Picks</h2><p class="note" style="margin-top:0">Nick's shared picks. Your own are under My Tickets.</p>${picksHtml}<p class="note">Hit big with Oracle Picks? A thank-you to Nick is always welcome. Venmo @Nickeyknoxx</p><h3 style="font-size:18px;margin:18px 0 8px">Oracle Stats</h3>${stats}${nickLag(g,all)}${allDone.length>1?`<p class="note">All games: ${allDone.join(' · ')}</p>`:''}${g.id==='pb'&&done.length?'<p class="note">Prize tiers are Powerball base prizes, without Power Play.</p>':''}<p class="msg err" id="npMsg"></p>`}
 function npOwnerHtml(){const k=ownerKey();
  return `<details><summary>Oracle Picks owner key</summary><p class="note">${k?'This phone can share picks to Oracle Picks. New picks you save are shared automatically.':'Only for the site owner. Enter the key once and this phone remembers it.'}</p>
  ${k?`<label class="f" style="display:flex;gap:10px;align-items:center;color:var(--ink)"><input type="checkbox" id="npAuto" ${S.settings.npAuto!==false?'checked':''} style="min-height:0;width:22px;height:22px">Share new picks automatically</label><div class="row"><button class="btn" type="button" data-act="npforget">Forget key on this phone</button></div>`
@@ -515,6 +516,14 @@ function loadTess(){return new Promise((res,rej)=>{if(window.Tesseract)return re
 async function scanEngine(file,prog){await loadTess();prog('Reading your ticket. The first scan can take about 20 seconds.');
  const w=await Tesseract.createWorker('eng',1,{logger:m=>{if(m&&m.status==='recognizing text')prog('Reading your ticket… '+Math.round((m.progress||0)*100)+'%')}});
  try{const r=await w.recognize(file);return parseTicket(r.data.text)}finally{try{await w.terminate()}catch(e){}}}
+// ---------- Welcome card: makes it clear visitors can track their own tickets ----------
+const WEL=LS+'-welcomed';
+function renderWelcome(){const el=$('sWelcome');if(!el)return;let seen=false;try{seen=localStorage.getItem(WEL)==='1'}catch(e){}
+ if(seen){el.innerHTML='';el.style.display='none';return}el.style.display='';
+ const where=SB.on?'<b>Nick doesn\'t see your tickets.</b> Without an account they stay on this phone and never leave it. If you sign in under Account, they\'re stored in the site\'s database so they follow you to any phone, and the app doesn\'t show them to Nick. You only see Nick\'s shared picks, under Oracle Picks.':'<b>Nick doesn\'t see your tickets.</b> They stay on this phone and never leave it, and you only see Nick\'s shared picks, under Oracle Picks. Use Download backup at the bottom now and then to keep a copy.';
+ el.innerHTML=`<div class="pick" style="border:2px solid var(--red)"><h2 style="margin-bottom:6px">Track your own tickets</h2>
+ <p class="note" style="margin:0 0 8px">Save the picks you play or scan a ticket screenshot, and The Oracle shows how each one did against the draws, including late hits and your own hot chart.</p><p class="note" style="margin:0 0 8px">${where}</p>
+ <div class="row"><button class="btn pri" type="button" data-act="welgo" data-to="sScan">Scan a ticket</button><button class="btn" type="button" data-act="welgo" data-to="sNew">Add a pick</button><button class="btn" type="button" data-act="weldone">Got it</button></div></div>`}
 function renderTabs(){$('tabs').innerHTML=G.map(g=>`<button class="tab" role="tab" data-tab="${g.id}" aria-selected="${g.id===S.tab}">${esc(g.name)}</button>`).join('')}
 function g0(){return GM[S.tab]||G[0]}
 function renderHero(){const g=g0();const gd=gameData(g.id);const nd=nextDraw(g);const sts=Object.keys(g.ses[0].cut);const st=stateOf(g);
@@ -565,7 +574,7 @@ function pickCard(g,p,d){const c=d?compare(g,p,d):null;const par=p.from&&S.picks
  <div class="row"><button class="btn sm" type="button" data-act="adjust">Adjust ±</button>${p.game==='pb'?`<button class="btn sm" type="button" data-act="dptog" aria-pressed="${p.dp!==false}">Double Play: ${p.dp!==false?'on':'off'}</button>`:''}<button class="btn sm" type="button" data-act="del" style="${del?'border-color:var(--err);color:var(--err)':''}">${del?'Tap again to delete':'Delete'}</button>${npBtn(p)}</div></div>`}
 function picksOf(g){return Object.values(S.picks).filter(p=>p.game===g.id||(g.id==='pbdp'&&p.game==='pb'&&p.dp!==false)).sort((a,b)=>b.created-a.created)}
 function renderPicks(){const g=g0();const ps=picksOf(g);const d=selDraw(g);
- $('sPicks').innerHTML=`<h2>Saved picks <span class="note" style="font:400 15px Inter">(${ps.length})</span></h2>
+ $('sPicks').innerHTML=`<h2>My Tickets <span class="note" style="font:400 15px Inter">(${ps.length})</span></h2><p class="note" style="margin-top:0">Your own picks and scanned tickets for this game.</p>
  ${d?`<p class="note">Under each ball: drawn minus picked, by sorted position${g.kind==='digits'?' (Play 5 compares digit by digit in order)':g.kind==='teams'?', using each team\'s number (1 to 32, in alphabetical order of team code)':''}. +3 means the draw came 3 higher. Green ring means that number was drawn.</p>`:''}
  <div class="picks">${ps.length?ps.map(p=>pickCard(g,p,d)).join(''):'<p class="empty">No saved picks for this game yet.</p>'}</div>`}
 function renderHist(){const g=g0();const ps=picksOf(g);let ds=draws(g);
@@ -746,6 +755,8 @@ document.addEventListener('click',async e=>{const t=e.target.closest('button,[da
  if(t.dataset.step!=null){const inDraw=t.closest('[data-draw]');const ed=inDraw?UI.ed['_draw_'+g.id]:edOf(g);readEd(g,ed,inDraw);const k=t.dataset.step;step(g,ed,k==='b'?0:+k,+t.dataset.dir,k==='b');if(inDraw)renderMore();else renderNew();
   const f=$((inDraw?'ed-d'+g.id:'ed-'+g.id)+'-'+k);if(f)f.focus({preventScroll:true});hotSnap();return}
  const act=t.dataset.act;if(!act)return;
+ if(act==='weldone'){try{localStorage.setItem(WEL,'1')}catch(e){}renderWelcome();return}
+ if(act==='welgo'){const d=$(t.dataset.to);if(d)d.scrollIntoView({behavior:'smooth',block:'start'});return}
  if(act==='scanaddl'){scanRead().lines.push('');renderScan();return}
  if(act==='scandel'){const s=scanRead();s.lines.splice(+t.dataset.i,1);if(!s.lines.length)s.lines=[''];renderScan();return}
  if(act==='scancheck'){scanRead().err='';renderScan();return}
