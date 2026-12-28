@@ -125,6 +125,7 @@ td small{color:var(--mut);font-weight:500}
   <section id="sNick"></section>
   <section id="sDraws"></section>
   <section id="sNew"></section>
+  <section id="sScan"></section>
   <section id="sPicks"></section>
   <section id="sHot"></section>
   <section id="sHist"></section>
@@ -232,7 +233,7 @@ const sgn=n=>n>0?'+'+n:String(n);
 function dfCls(diff){const a=Math.abs(diff);return a===0?'h':a<=2?'n':''}
 
 // ---------- render ----------
-function render(){dpMigrate();renderHot();renderAcct();renderTabs();renderHero();renderNick();renderDraws();renderNew();renderPicks();renderHist();renderPat();renderMore();persist();hotSnap()}
+function render(){dpMigrate();renderScan();renderHot();renderAcct();renderTabs();renderHero();renderNick();renderDraws();renderNew();renderPicks();renderHist();renderPat();renderMore();persist();hotSnap()}
 // ---------- Oracle Picks and Oracle Stats (shared list served by the site's /api/nicks-picks function) ----------
 let NP=null,NPLIVE=false,NPLOCK=false;const OWN=LS+'-owner';
 const npOwner=()=>SB.on?SB.owner:!!ownerKey();
@@ -356,7 +357,7 @@ function dpMigrate(){let ch=false;Object.values(S.picks).forEach(p=>{if(p.game!=
 function dpSide(g,p){if(p.game!=='pb'||p.dp===false)return '';const g2=g.id==='pb'?GM.pbdp:GM.pb;const d2=draws(g2)[0];if(!d2)return `<br>${esc(g2.name)}: no draws stored yet.`;
  const c2=compare(g2,p,d2);const lh=lateHits(g2,p,etDay(p.created),lagDays(p));
  return `<br><b>${esc(g2.name)}:</b> ${c2.hits} of ${g2.n}${c2.bonus&&c2.bonus.hit?' + '+esc(g2.bonus.name):''} vs ${esc(dLabel(d2.date))}${lh.best?`, best within ${lagDays(p)} days ${lh.best.c.hits} of ${g2.n}${lh.best.c.bonus&&lh.best.c.bonus.hit?' + '+esc(g2.bonus.name):''} ${lh.best.days===0?'same day':lh.best.days+' day'+(lh.best.days>1?'s':'')+' after'}`:''}`}
-function pickExtra(g,p){let h=dpSide(g,p);const ad=addsOf(g,p.main);if(ad.length)h+=`<br>Adds between spots: ${ad.map(a=>'+'+a).join(', ')}`;
+function pickExtra(g,p){let h=(p.purchased?`<br><span class="tag">Purchased ticket${p.drawDate?' for '+esc(dLabel(p.drawDate)):''}${p.mult?', with multiplier':''}</span>`:'')+dpSide(g,p);const ad=addsOf(g,p.main);if(ad.length)h+=`<br>Adds between spots: ${ad.map(a=>'+'+a).join(', ')}`;
  const W=lagDays(p);const lh=lateHits(g,p,etDay(p.created),W);
  h+=`<br>Late hits, within <input type="number" inputmode="numeric" min="0" max="60" data-lag="${esc(p.id)}" value="${W}" aria-label="Days to keep checking" style="width:58px;min-height:32px;border:1px solid var(--line);border-radius:8px;padding:0 6px;background:var(--panel)"> days of saving: `;
  if(!lh.rows.length)h+='no draws in that window yet.';
@@ -450,6 +451,69 @@ grant execute on function public.lp_is_owner(), public.lp_is_approved() to authe
 function sbSetupHtml(){if(!SB.on)return `<details><summary>Sign-in setup (owner)</summary><p class="note">Sign-in isn't switched on for this site yet. The setup steps are in the README that came with the app.</p></details>`;
  const own=SB.user&&!SB.owner&&SB.ownerExists===false?`<p class="note">Last step: make this account the owner. Copy this line, paste it in Supabase's SQL Editor and tap Run.</p><pre class="sql" id="ownSql">insert into public.lp_owner (user_id) values ('${esc(SB.user.id)}') on conflict do nothing;</pre><div class="row"><button class="btn sm" type="button" data-act="cpown">Copy owner line</button></div>`:'';
  return `<details><summary>Sign-in setup (owner)</summary><p class="note">Run this once in Supabase, in SQL Editor. It's safe to run again.</p><div class="row"><button class="btn sm" type="button" data-act="cpsql">Copy setup SQL</button></div>${own}<p class="msg" id="sqlMsg"></p></details>`}
+// ---------- Scan a ticket: read a screenshot, review every line, then save as purchased picks ----------
+const SCAN_G=()=>G.filter(x=>x.id!=='pbdp');
+const MONS=['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
+function parseTicket(text){const T=String(text||'').toUpperCase();
+ let game=null;
+ if(/X'?S\s*(&|AND)\s*O'?S/.test(T))game='xo';else if(/MEGA\s*MILLION/.test(T))game='mm';else if(/MILLIONAIRE/.test(T))game='m4l';else if(/PICK[\s-]*6/.test(T))game='nj6';else if(/LOTTO\s*AMERICA/.test(T))game='la';else if(/PLAY\s*5/.test(T))game='de5';else if(/POWER\s*BALL/.test(T))game='pb';
+ const dp=/DOUBLE\s*PLAY/.test(T);const mult=/POWER\s*PLAY|MEGAPLIER|ALL\s*STAR\s*BONUS/.test(T);
+ let date='';const yr=y=>{y=+y;return y<100?2000+y:y};
+ let m=T.match(/\b(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)[A-Z]*\.?\s*(\d{1,2})(?:ST|ND|RD|TH)?[,\s]+(\d{2,4})\b/);
+ if(m)date=`${yr(m[3])}-${pad(MONS.indexOf(m[1])+1)}-${pad(+m[2])}`;
+ else if((m=T.match(/\b(\d{1,2})\/(\d{1,2})\/(\d{2,4})\b/)))date=`${yr(m[3])}-${pad(+m[1])}-${pad(+m[2])}`;
+ const g=GM[game]||g0();const lines=[];
+ if(g.kind==='teams'){const toks=(T.match(/\b[A-Z]{2,3}\b/g)||[]).filter(x=>TEAMS.includes(x));for(let i=0;i+8<=toks.length;i+=8)lines.push(toks.slice(i,i+8).join(' '))}
+ else{const need=g.n+(g.bonus?1:0);
+  T.split(/\n+/).forEach(raw=>{const l=raw.replace(/\$\s*\d+(\.\d+)?/g,' ').replace(/\d{1,2}:\d{2}/g,' ').replace(/\d{1,2}\/\d{1,2}\/\d{2,4}/g,' ');
+   const nums=(l.match(/\b\d{1,2}\b/g)||[]).map(Number);if(nums.length<g.n)return;const take=nums.slice(0,need);
+   lines.push(g.bonus?take.slice(0,g.n).join(' ')+' + '+(take.length>g.n?take[g.n]:''):take.join(' '))})}
+ return{game:game||g.id,drawDate:date,doublePlay:dp,multiplier:mult,lines}}
+function scanLine(g,s){s=String(s||'').toUpperCase();
+ if(g.kind==='teams'){const main=(s.match(/\b[A-Z]{2,3}\b/g)||[]).filter(x=>TEAMS.includes(x));return{main,bonus:null}}
+ const nums=(s.match(/\d+/g)||[]).map(Number);return{main:nums.slice(0,g.n),bonus:g.bonus?(nums[g.n]??null):null}}
+function scanCheck(g,s){const r=scanLine(g,s);if(r.main.length!==g.n)return `needs ${g.n} ${g.kind==='teams'?'teams':'numbers'}${g.bonus?` plus ${g.bonus.name}`:''}`;
+ if(g.bonus&&r.bonus==null)return `missing ${g.bonus.name}`;const e=valid(g,normMain(g,r.main),g.bonus?Number(r.bonus):null);return e||''}
+function scanRead(){const s=UI.scan;if(!s||!s.lines)return s;const gs=$('scanGame');if(gs)s.game=gs.value;const ds=$('scanDate');if(ds)s.date=ds.value;const dp=$('scanDp');if(dp)s.dp=dp.checked;
+ s.lines=s.lines.map((v,i)=>{const e=$('scanL'+i);return e?e.value:v});return s}
+function renderScan(){const el=$('sScan');if(!el)return;const s=UI.scan;
+ const pick=`<label class="btn" style="display:inline-flex;align-items:center;cursor:pointer">Scan a ticket screenshot<input type="file" id="scanFile" accept="image/*" style="display:none"></label>`;
+ if(!s){el.innerHTML=`<h2>Scan a ticket</h2><p class="note">Pick a screenshot of a ticket you bought. I read the game, draw date and lines, and you check them before anything is saved. For a screen recording, take a screenshot of the ticket instead.</p><div class="row">${pick}</div>`;return}
+ if(s.busy){el.innerHTML=`<h2>Scan a ticket</h2><p class="note">${esc(s.busy)}</p>`;return}
+ if(s.err&&!s.lines){el.innerHTML=`<h2>Scan a ticket</h2><p class="msg err">${esc(s.err)}</p><div class="row">${pick}<button class="btn" type="button" data-act="scancancel">Cancel</button></div>`;return}
+ const g=GM[s.game]||G[0];
+ el.innerHTML=`<h2>Check your ticket</h2><p class="note">Reading tickets can mix up numbers. Compare each line with your ticket and fix anything wrong before you save.</p>
+ <div class="row"><label class="f">Game<select id="scanGame">${SCAN_G().map(x=>`<option value="${x.id}" ${x.id===g.id?'selected':''}>${esc(x.name)}</option>`).join('')}</select></label><label class="f">Draw date<input type="date" id="scanDate" value="${esc(s.date||'')}"></label></div>
+ ${g.id==='pb'?`<label class="f" style="display:flex;gap:10px;align-items:center;color:var(--ink)"><input type="checkbox" id="scanDp" ${s.dp?'checked':''} style="min-height:0;width:22px;height:22px">Double Play on this ticket</label>`:''}
+ ${s.mult?'<p class="note">The ticket looks like it has a multiplier add-on. It is noted on the saved picks.</p>':''}
+ <p class="note">${g.kind==='teams'?'Eight team codes per line, like ARI BUF KC.':g.bonus?`One line per play: ${g.n} numbers, then + and the ${esc(g.bonus.name)}.`:`One line per play: ${g.n} ${g.kind==='digits'?'digits':'numbers'}.`}</p>
+ ${s.lines.map((v,i)=>{const e=v.trim()?scanCheck(g,v):'empty';return `<div class="row" style="align-items:center"><span style="width:22px;font-weight:600">${String.fromCharCode(65+i)}</span><input id="scanL${i}" value="${esc(v)}" style="flex:1 1 200px;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:var(--panel)"><button class="btn sm" type="button" data-act="scandel" data-i="${i}">Remove</button></div>${e?`<p class="msg err" style="margin:0 0 6px 30px">${esc(e)}</p>`:''}`}).join('')}
+ <div class="row"><button class="btn" type="button" data-act="scanaddl">Add a line</button><button class="btn" type="button" data-act="scancheck">Check again</button></div>
+ ${s.err?`<p class="msg err">${esc(s.err)}</p>`:''}
+ <div class="row"><button class="btn pri" type="button" data-act="scansave">Save as purchased picks</button><button class="btn" type="button" data-act="scancancel">Cancel</button></div>`}
+async function scanStart(file){if(!file)return;if(!/^image\//.test(file.type||'image/')){UI.scan={err:'That file is not a picture. Take a screenshot of the ticket and pick that.'};renderScan();return}
+ UI.scan={busy:'Reading your ticket…'};renderScan();
+ try{const r=await scanEngine(file,msg=>{if(UI.scan&&UI.scan.busy){UI.scan.busy=msg;renderScan()}});
+  const gid=GM[r&&r.game]&&r.game!=='pbdp'?r.game:(r&&r.game==='pbdp'?'pb':(g0().id==='pbdp'?'pb':g0().id));
+  const lines=Array.isArray(r&&r.lines)?r.lines.map(x=>String(x).slice(0,80)).filter(Boolean).slice(0,20):[];
+  UI.scan={game:gid,date:/^\d{4}-\d{2}-\d{2}$/.test(r&&r.drawDate||'')?r.drawDate:'',dp:!!(r&&(r.doublePlay||r.game==='pbdp')),mult:!!(r&&r.multiplier),lines:lines.length?lines:[''],err:lines.length?'':'I couldn\'t find any lines. Type them in from your ticket, or try a clearer screenshot.'}}
+ catch(e){UI.scan={err:e.message||'Could not read that picture.'}}
+ renderScan();$('sScan').scrollIntoView({behavior:'auto'})}
+function scanSave(){const s=scanRead();if(!s||!s.lines)return;const g=GM[s.game];if(!g)return;
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(s.date||'')){s.err='Add the draw date from your ticket.';renderScan();return}
+ const bad=s.lines.map((v,i)=>v.trim()?scanCheck(g,v):'').map((e,i)=>e?String.fromCharCode(65+i):'').filter(Boolean);
+ if(bad.length){s.err=`Fix line ${bad.join(', ')} first, or remove it.`;renderScan();return}
+ const created=Date.parse(s.date+'T17:00:00Z');let n=0,dup=0;
+ s.lines.filter(v=>v.trim()).forEach(v=>{const r=scanLine(g,v);let main=normMain(g,r.main);if(g.kind==='teams')main=main.slice().sort();const bonus=g.bonus?Number(r.bonus):null;
+  if(Object.values(S.picks).some(p=>p.game===g.id&&p.drawDate===s.date&&JSON.stringify(p.main)===JSON.stringify(main)&&p.bonus==bonus)){dup++;return}
+  const p={id:uid(),game:g.id,main,bonus,created,name:'Purchased ticket',from:null,purchased:true,drawDate:s.date};if(g.id==='pb')p.dp=!!s.dp;if(s.mult)p.mult=true;
+  S.picks[p.id]=p;writePick(p);n++});
+ UI.scan=null;S.tab=g.id;render();const m=$('sScan');if(m)m.insertAdjacentHTML('beforeend',`<p class="msg">Saved ${n} purchased pick${n===1?'':'s'}${dup?`, skipped ${dup} already saved`:''}.</p>`)}
+// Standalone reader: free on-device text recognition (Tesseract.js), loaded only when you scan.
+function loadTess(){return new Promise((res,rej)=>{if(window.Tesseract)return res();const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';s.onload=()=>res();s.onerror=()=>rej(new Error('Could not load the ticket reader. Check your connection and try again.'));document.head.appendChild(s)})}
+async function scanEngine(file,prog){await loadTess();prog('Reading your ticket. The first scan can take about 20 seconds.');
+ const w=await Tesseract.createWorker('eng',1,{logger:m=>{if(m&&m.status==='recognizing text')prog('Reading your ticket… '+Math.round((m.progress||0)*100)+'%')}});
+ try{const r=await w.recognize(file);return parseTicket(r.data.text)}finally{try{await w.terminate()}catch(e){}}}
 function renderTabs(){$('tabs').innerHTML=G.map(g=>`<button class="tab" role="tab" data-tab="${g.id}" aria-selected="${g.id===S.tab}">${esc(g.name)}</button>`).join('')}
 function g0(){return GM[S.tab]||G[0]}
 function renderHero(){const g=g0();const gd=gameData(g.id);const nd=nextDraw(g);const sts=Object.keys(g.ses[0].cut);const st=stateOf(g);
@@ -681,6 +745,11 @@ document.addEventListener('click',async e=>{const t=e.target.closest('button,[da
  if(t.dataset.step!=null){const inDraw=t.closest('[data-draw]');const ed=inDraw?UI.ed['_draw_'+g.id]:edOf(g);readEd(g,ed,inDraw);const k=t.dataset.step;step(g,ed,k==='b'?0:+k,+t.dataset.dir,k==='b');if(inDraw)renderMore();else renderNew();
   const f=$((inDraw?'ed-d'+g.id:'ed-'+g.id)+'-'+k);if(f)f.focus({preventScroll:true});hotSnap();return}
  const act=t.dataset.act;if(!act)return;
+ if(act==='scanaddl'){scanRead().lines.push('');renderScan();return}
+ if(act==='scandel'){const s=scanRead();s.lines.splice(+t.dataset.i,1);if(!s.lines.length)s.lines=[''];renderScan();return}
+ if(act==='scancheck'){scanRead().err='';renderScan();return}
+ if(act==='scansave'){scanSave();return}
+ if(act==='scancancel'){UI.scan=null;renderScan();return}
  if(act==='dptog'){const c=t.closest('[data-pid]');const pp=c&&S.picks[c.dataset.pid];if(!pp)return;pp.dp=pp.dp===false;writePick(pp);persist();render();return}
  if(['sbin','sbup','sbout','sbask','sbappr','sbdeny'].includes(act)){await sbAct(act,t);return}
  if(act==='cpsql'||act==='cpown'){const txt=act==='cpsql'?SETUP_SQL:(($('ownSql')||{}).textContent||'');try{await navigator.clipboard.writeText(txt);$('sqlMsg').textContent='Copied. Paste it in Supabase, SQL Editor, then tap Run.'}catch(e){$('sqlMsg').textContent='Copy did not work here. Press and hold the text to copy it.'}return}
@@ -728,6 +797,8 @@ function readEd(g,ed,inDraw){const pre=inDraw?'ed-d'+g.id:'ed-'+g.id;
 document.addEventListener('change',e=>{const t=e.target;const g=g0();
  if(t.id==='npAuto'){S.settings.npAuto=t.checked;try{writeSettings()}catch(e){persist()}return}
  if(t.dataset&&t.dataset.lag){const pp=S.picks[t.dataset.lag];const v=Math.max(0,Math.min(60,parseInt(t.value,10)||0));if(pp){pp.lag=v;writePick(pp);persist();renderPicks()}return}
+ if(t.id==='scanFile'){const f=t.files&&t.files[0];t.value='';scanStart(f);return}
+ if(t.id==='scanGame'){scanRead();renderScan();return}
  if(t.id==='lagAll'){S.settings.lagDays=Math.max(0,Math.min(60,parseInt(t.value,10)||0));try{writeSettings()}catch(e){persist()}render();return}
  if(t.id==='histAfter'){UI.histOnlyAfter=t.checked;renderHist();renderPat();return}
  if(t.id==='patSel'){UI.patPick[g.id]=t.value;renderPat();return}
