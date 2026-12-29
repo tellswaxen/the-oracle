@@ -113,6 +113,10 @@ td small{color:var(--mut);font-weight:500}
 .hg{display:grid;grid-template-columns:repeat(auto-fill,minmax(42px,1fr));gap:4px;margin:8px 0}.hc{border-radius:8px;padding:4px 2px;text-align:center;line-height:1.1}.hc b{display:block;font-size:14px}.hc small{display:block;font-size:11px;min-height:12px}
 .sql{white-space:pre-wrap;word-break:break-all;font-size:12px;background:var(--panel);padding:8px;border-radius:8px;margin:6px 0}
 .top h1.logo{flex:1;line-height:0}.top h1.logo img{display:block;width:min(300px,70vw);height:auto}
+main[data-view] > section:not(#sView){display:none}
+main:not([data-view]) > #sView{display:none}
+body.view #heroWrap{display:none}
+#sView table td,#sView table th{padding:6px 4px;border-bottom:1px solid var(--line)}
 </style>
 </head>
 <body>
@@ -120,8 +124,9 @@ td small{color:var(--mut);font-weight:500}
   <div class="top"><h1 class="logo"><img src="oracle-logo.png" alt="The Oracle, Lottery Predictions" width="640" height="515"></h1><button class="hbtn" id="updAll" type="button">Update all</button></div>
   <nav class="tabs" id="tabs" role="tablist" aria-label="Games"></nav>
 </header>
-<div class="hero"><div id="hero"><p class="sub">Loading…</p></div></div>
-<main>
+<div class="hero" id="heroWrap"><div id="hero"><p class="sub">Loading…</p></div></div>
+<main id="mainEl">
+  <section id="sView"></section>
   <section id="sWatch"></section>
   <section id="sWelcome"></section>
   <section id="sAcct"></section>
@@ -139,6 +144,7 @@ td small{color:var(--mut);font-weight:500}
   <section id="sPat"></section>
   <section id="sMore"></section>
 </main>
+<script src="prizes.js"></script>
 <script src="config.js"></script>
 <script>
 {
@@ -242,7 +248,7 @@ const sgn=n=>n>0?'+'+n:String(n);
 function dfCls(diff){const a=Math.abs(diff);return a===0?'h':a<=2?'n':''}
 
 // ---------- render ----------
-function render(){dpMigrate();renderWatch();renderLast();renderJack();renderWin();renderVs();renderWelcome();renderScan();renderHot();renderAcct();renderTabs();renderHero();renderNick();renderDraws();renderNew();renderPicks();renderHist();renderPat();renderMore();persist();hotSnap()}
+function render(){const vw=isView(S.tab);const me=$('mainEl');if(me){if(vw)me.dataset.view=S.tab;else delete me.dataset.view}if(document.body&&document.body.classList)document.body.classList[vw?'add':'remove']('view');if(vw){renderTabs();renderView();persist();return}dpMigrate();renderWatch();renderLast();renderJack();renderWin();renderVs();renderWelcome();renderScan();renderHot();renderAcct();renderTabs();renderHero();renderNick();renderDraws();renderNew();renderPicks();renderHist();renderPat();renderMore();persist();hotSnap()}
 // ---------- Oracle Picks and Oracle Stats (shared list served by the site's /api/nicks-picks function) ----------
 let NP=null,NPLIVE=false,NPLOCK=false;const OWN=LS+'-owner';
 const npOwner=()=>SB.on?SB.owner:!!ownerKey();
@@ -477,7 +483,7 @@ const MONS=['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','D
 function parseTicket(text){const T=String(text||'').toUpperCase();
  let game=null;
  if(/X'?S\s*(&|AND)\s*O'?S/.test(T))game='xo';else if(/MEGA\s*MILLION/.test(T))game='mm';else if(/MILLIONAIRE/.test(T))game='m4l';else if(/PICK[\s-]*6/.test(T))game='nj6';else if(/CASH\s*5/.test(T))game='jc5';else if(/TREASURE\s*HUNT/.test(T))game='th';else if(/LOTTO\s*AMERICA/.test(T))game='la';else if(/PLAY\s*5/.test(T))game='de5';else if(/POWER\s*BALL/.test(T))game='pb';
- const dp=/DOUBLE\s*PLAY/.test(T);const mult=/POWER\s*PLAY|MEGAPLIER|ALL\s*STAR\s*BONUS/.test(T);
+ const dp=/DOUBLE\s*PLAY/.test(T);const state=/NEW\s*JERSEY|\bNJ\s*LOTTERY/.test(T)?'NJ':/DELAWARE/.test(T)?'DE':/PENNSYLVANIA|\bPA\s*LOTTERY/.test(T)?'PA':'';const cm=T.match(/(?:COST|TOTAL|PRICE)[:\s]*\$\s*(\d+(?:\.\d{2})?)/);const cost=cm?Number(cm[1]):null;const mult=/POWER\s*PLAY|MEGAPLIER|ALL\s*STAR\s*BONUS/.test(T);
  let date='';const yr=y=>{y=+y;return y<100?2000+y:y};
  let m=T.match(/\b(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)[A-Z]*\.?\s*(\d{1,2})(?:ST|ND|RD|TH)?[,\s]+(\d{2,4})\b/);
  if(m)date=`${yr(m[3])}-${pad(MONS.indexOf(m[1])+1)}-${pad(+m[2])}`;
@@ -488,13 +494,13 @@ function parseTicket(text){const T=String(text||'').toUpperCase();
   T.split(/\n+/).forEach(raw=>{const l=raw.replace(/\$\s*\d+(\.\d+)?/g,' ').replace(/\d{1,2}:\d{2}/g,' ').replace(/\d{1,2}\/\d{1,2}\/\d{2,4}/g,' ');
    const nums=(l.match(/\b\d{1,2}\b/g)||[]).map(Number);if(nums.length<g.n)return;const take=nums.slice(0,need);
    lines.push(g.bonus?take.slice(0,g.n).join(' ')+' + '+(take.length>g.n?take[g.n]:''):take.join(' '))})}
- return{game:game||g.id,drawDate:date,doublePlay:dp,multiplier:mult,lines}}
+ return{game:game||g.id,drawDate:date,doublePlay:dp,multiplier:mult,state,cost,lines}}
 function scanLine(g,s){s=String(s||'').toUpperCase();
  if(g.kind==='teams'){const main=(s.match(/\b[A-Z]{2,3}\b/g)||[]).filter(x=>TEAMS.includes(x));return{main,bonus:null}}
  const nums=(s.match(/\d+/g)||[]).map(Number);return{main:nums.slice(0,g.n),bonus:g.bonus?(nums[g.n]??null):null}}
 function scanCheck(g,s){const r=scanLine(g,s);if(r.main.length!==g.n)return `needs ${g.n} ${g.kind==='teams'?'teams':'numbers'}${g.bonus?` plus ${g.bonus.name}`:''}`;
  if(g.bonus&&r.bonus==null)return `missing ${g.bonus.name}`;const e=valid(g,normMain(g,r.main),g.bonus?Number(r.bonus):null);return e||''}
-function scanRead(){const s=UI.scan;if(!s||!s.lines)return s;const gs=$('scanGame');if(gs)s.game=gs.value;const ds=$('scanDate');if(ds)s.date=ds.value;const dp=$('scanDp');if(dp)s.dp=dp.checked;
+function scanRead(){const s=UI.scan;if(!s||!s.lines)return s;const gs=$('scanGame');if(gs)s.game=gs.value;const ds=$('scanDate');if(ds)s.date=ds.value;const ss=$('scanState');if(ss)s.state=ss.value;const sc=$('scanCost');if(sc){const v=parseFloat(String(sc.value).replace(/[$,\s]/g,''));s.cost=Number.isFinite(v)&&v>=0?v:null}const dp=$('scanDp');if(dp)s.dp=dp.checked;
  s.lines=s.lines.map((v,i)=>{const e=$('scanL'+i);return e?e.value:v});return s}
 function renderScan(){const el=$('sScan');if(!el)return;const s=UI.scan;
  const pick=`<label class="btn" style="display:inline-flex;align-items:center;cursor:pointer">Scan a ticket screenshot<input type="file" id="scanFile" accept="image/*" style="display:none"></label>`;
@@ -506,6 +512,7 @@ function renderScan(){const el=$('sScan');if(!el)return;const s=UI.scan;
  <div class="row"><label class="f">Game<select id="scanGame">${SCAN_G().map(x=>`<option value="${x.id}" ${x.id===g.id?'selected':''}>${esc(x.name)}</option>`).join('')}</select></label><label class="f">Draw date<input type="date" id="scanDate" value="${esc(s.date||'')}"></label></div>
  ${g.id==='pb'?`<label class="f" style="display:flex;gap:10px;align-items:center;color:var(--ink)"><input type="checkbox" id="scanDp" ${s.dp?'checked':''} style="min-height:0;width:22px;height:22px">Double Play on this ticket</label>`:''}
  ${s.mult?'<p class="note">The ticket looks like it has a multiplier add-on. It is noted on the saved picks.</p>':''}
+ <div class="row"><label class="f">State<select id="scanState">${['NJ','DE','PA'].map(x=>`<option ${x===(s.state||stateOf(g))?'selected':''}>${x}</option>`).join('')}</select></label><label class="f">Ticket cost<input id="scanCost" inputmode="decimal" placeholder="${esc(P_()?P_().money(s.lines.filter(v=>v.trim()).length*P_().playCost(g.id,{mult:s.mult,dp:s.dp})):'')}" value="${s.cost!=null?esc(s.cost):''}"></label></div>${s.cost==null?'<p class="note">Leave the cost blank to use the game\'s price for each line.</p>':''}
  <p class="note">${g.kind==='teams'?'Eight team codes per line, like ARI BUF KC.':g.bonus?`One line per play: ${g.n} numbers, then + and the ${esc(g.bonus.name)}.`:`One line per play: ${g.n} ${g.kind==='digits'?'digits':'numbers'}.`}</p>
  ${s.lines.map((v,i)=>{const e=v.trim()?scanCheck(g,v):'empty';return `<div class="row" style="align-items:center"><span style="width:22px;font-weight:600">${String.fromCharCode(65+i)}</span><input id="scanL${i}" value="${esc(v)}" style="flex:1 1 200px;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:var(--panel)"><button class="btn sm" type="button" data-act="scandel" data-i="${i}">Remove</button></div>${e?`<p class="msg err" style="margin:0 0 6px 30px">${esc(e)}</p>`:''}`}).join('')}
  <div class="row"><button class="btn" type="button" data-act="scanaddl">Add a line</button><button class="btn" type="button" data-act="scancheck">Check again</button></div>
@@ -516,7 +523,7 @@ async function scanStart(file){if(!file)return;if(!/^image\//.test(file.type||'i
  try{const r=await scanEngine(file,msg=>{if(UI.scan&&UI.scan.busy){UI.scan.busy=msg;renderScan()}});
   const gid=GM[r&&r.game]&&r.game!=='pbdp'?r.game:(r&&r.game==='pbdp'?'pb':(g0().id==='pbdp'?'pb':g0().id));
   const lines=Array.isArray(r&&r.lines)?r.lines.map(x=>String(x).slice(0,80)).filter(Boolean).slice(0,20):[];
-  UI.scan={game:gid,date:/^\d{4}-\d{2}-\d{2}$/.test(r&&r.drawDate||'')?r.drawDate:'',dp:!!(r&&(r.doublePlay||r.game==='pbdp')),mult:!!(r&&r.multiplier),lines:lines.length?lines:[''],err:lines.length?'':'I couldn\'t find any lines. Type them in from your ticket, or try a clearer screenshot.'}}
+  UI.scan={game:gid,date:/^\d{4}-\d{2}-\d{2}$/.test(r&&r.drawDate||'')?r.drawDate:'',dp:!!(r&&(r.doublePlay||r.game==='pbdp')),mult:!!(r&&r.multiplier),state:r&&r.state||'',cost:r&&Number.isFinite(r.cost)?r.cost:null,lines:lines.length?lines:[''],err:lines.length?'':'I couldn\'t find any lines. Type them in from your ticket, or try a clearer screenshot.'}}
  catch(e){UI.scan={err:e.message||'Could not read that picture.'}}
  renderScan();$('sScan').scrollIntoView({behavior:'auto'})}
 function scanSave(){const s=scanRead();if(!s||!s.lines)return;const g=GM[s.game];if(!g)return;
@@ -526,7 +533,7 @@ function scanSave(){const s=scanRead();if(!s||!s.lines)return;const g=GM[s.game]
  const created=Date.parse(s.date+'T17:00:00Z');let n=0,dup=0;
  s.lines.filter(v=>v.trim()).forEach(v=>{const r=scanLine(g,v);let main=normMain(g,r.main);if(g.kind==='teams')main=main.slice().sort();const bonus=g.bonus?Number(r.bonus):null;
   if(Object.values(S.picks).some(p=>p.game===g.id&&p.drawDate===s.date&&JSON.stringify(p.main)===JSON.stringify(main)&&p.bonus==bonus)){dup++;return}
-  const p={id:uid(),game:g.id,main,bonus,created,name:'Purchased ticket',from:null,purchased:true,drawDate:s.date};if(g.id==='pb')p.dp=!!s.dp;if(s.mult)p.mult=true;
+  const nl=s.lines.filter(v=>v.trim()).length||1;const p={id:uid(),game:g.id,main,bonus,created,name:'Purchased ticket',from:null,purchased:true,drawDate:s.date,state:['NJ','DE','PA'].includes(s.state)?s.state:stateOf(g)};if(s.cost!=null)p.cost=Math.round(s.cost/nl*100)/100;if(g.id==='pb')p.dp=!!s.dp;if(s.mult)p.mult=true;
   S.picks[p.id]=p;writePick(p);n++});
  UI.scan=null;S.tab=g.id;render();const m=$('sScan');if(m)m.insertAdjacentHTML('beforeend',`<p class="msg">Saved ${n} purchased pick${n===1?'':'s'}${dup?`, skipped ${dup} already saved`:''}.</p>`)}
 // Standalone reader: free on-device text recognition (Tesseract.js), loaded only when you scan.
@@ -590,11 +597,12 @@ function agoMin(t){const m=Math.max(0,Math.round((Date.now()-Number(t))/6e4));re
 function livePoll(){if(HASC)return;clearTimeout(UI.livePollT);const pend=LIVE&&Object.values(LIVE.games||{}).some(v=>v&&v.pending);UI.livePollT=window.setTimeout(()=>{if(document.visibilityState!=='hidden')liveLoad();else livePoll()},pend?60e3:10*60e3)}
 async function liveLoad(){if(HASC)return;UI.liveBusy=true;renderHero();
  try{const r=await fetch('/api/live');if(!r.ok)throw new Error('http '+r.status);const j=await r.json();if(!j||typeof j.games!=='object')throw new Error('bad');LIVE=j;liveApply(j)}catch(e){LIVE={games:{},failed:true}}
- UI.liveBusy=false;render();livePoll()}
+ UI.liveBusy=false;render();livePoll();pushSync()}
 function liveApply(j){for(const[id,v]of Object.entries(j.games||{})){const g=GM[id];if(!g||!v||typeof v!=='object')continue;const gd=gameData(id);const t=Number(v.readAt)||Number(j.at)||Date.now();
  if(typeof v.jackpot==='string'&&v.jackpot.length<60&&!(gd.jpManualAt&&gd.jpManualAt>t)){gd.jackpot=v.jackpot;gd.cash=typeof v.cash==='string'&&v.cash.length<60?v.cash:null;gd.liveAt=t}
  const d=v.draw;const okD=d&&typeof d.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d.date)&&Array.isArray(d.main)&&d.main.length===g.n;
  if(okD)mergeDraws(g,[{date:d.date,session:null,main:d.main,bonus:d.bonus,multiplier:typeof d.multiplier==='string'?d.multiplier:null,src:'official'}]);
+ if(okD&&d.prizes&&typeof d.prizes==='object'){const pz={};for(const[k,v]of Object.entries(d.prizes))if(/^\d\/\d( B-E)?$/.test(k)&&Number.isFinite(Number(v)))pz[k]=Number(v);gd.prizes=gd.prizes||{};gd.prizes[d.date]={prizes:pz,bullseye:Number.isInteger(d.bullseye)?d.bullseye:null};const ks=Object.keys(gd.prizes).sort();while(ks.length>60)delete gd.prizes[ks.shift()]}
  const w=v.winners;if(okD&&w&&typeof w==='object'&&(!w.date||w.date===d.date)){gd.winners=gd.winners||{};const k=d.date+'|';const old=gd.winners[k];
   if(!old||old.src!=='manual'){const c=winClean({jackpotWon:w.jackpotWon,jackpotWhere:w.jackpotWhere,tiers:w.tiers,news:w.news,sources:[v.resultsUrl||v.source].filter(Boolean),src:'official'});if(c){c.at=t;gd.winners[k]=c}}}
  if(typeof v.video==='string'&&/^[A-Za-z0-9_-]{11}$/.test(v.video))gd.video={id:v.video,date:okD?d.date:null};
@@ -634,6 +642,94 @@ function renderLast(){const el=$('sLast');if(!el)return;if(HASC){el.innerHTML=''
  <ul class="note" style="margin:6px 0;padding-left:18px"><li>Won in: ${st.length?esc(st.join(', ')):'state not published by the source'}${v.winners>1?` (${Number(v.winners)} winning tickets)`:''}</li><li>Where the ticket was sold: ${v.location?esc(String(v.location).slice(0,120)):'location not confirmed by an official source'}</li></ul>
  ${nw.length?`<p class="note" style="margin:6px 0 2px"><b>From news, unconfirmed:</b></p><ul class="note" style="margin:0;padding-left:18px">${nw.map(x=>`<li><a href="${esc(x.link)}" target="_blank" rel="noopener">${esc(String(x.title).slice(0,200))}</a>${x.source?' ('+esc(String(x.source).slice(0,80))+')':''}</li>`).join('')}</ul>`:''}
  ${src.length?`<p class="note">Official source: ${src.map(u=>`<a href="${esc(u)}" target="_blank" rel="noopener">${esc(hostOf(u))}</a>`).join(' ')}</p>`:''}`}
+// ---------- Extra views: All tickets, Spend vs won, Alerts (website); tabs that sit after the game tabs ----------
+const VIEWS=[{id:'_tix',name:'My scanned tickets'},{id:'_spend',name:'Spend vs won'},{id:'_alerts',name:'Alerts'}];
+const isView=id=>VIEWS.some(v=>v.id===id);
+const P_=()=>window.LP_PRIZES;
+function drawFor(gid,date){const g=GM[gid];if(!g)return null;const d=draws(g).find(x=>x.date===date);if(!d)return null;const gd=gameData(gid);const pz=(gd.prizes||{})[date];return Object.assign({},d,pz?{prizes:pz.prizes,bullseye:pz.bullseye}:{})}
+function jackpotReset(gid,date){const gd=gameData(gid);const w=(gd.winners||{})[date+'|'];if(w&&w.jackpotWon===true)return true;const lw=LASTWIN&&LASTWIN.games&&LASTWIN.games[gid];return !!(lw&&lw.status==='found'&&lw.date===date)}
+// One result per game a ticket plays: Powerball tickets with Double Play also play the Double Play draw.
+function ticketResults(p){const out=[];const add=(gid)=>{const g=GM[gid];const d=p.drawDate?drawFor(gid,p.drawDate):null;
+  const r=d&&P_()?P_().prizeFor(gid,{main:p.main,bonus:p.bonus,mult:p.mult,dp:p.dp},d):null;out.push({gid,g,d,r})};
+ add(p.game);if(p.game==='pb'&&p.dp)add('pbdp');return out}
+function ticketCost(p){if(typeof p.cost==='number'&&p.cost>=0)return p.cost;return P_()?P_().playCost(p.game,p):0}
+function purchased(){return Object.values(S.picks).filter(p=>p.purchased&&GM[p.game])}
+function renderView(){const el=$('sView');if(!el)return;const v=S.tab;
+ if(v==='_tix')el.innerHTML=tixHtml();else if(v==='_spend')el.innerHTML=spendHtml();else if(v==='_alerts')el.innerHTML=alertsHtml();else el.innerHTML=''}
+function tixHtml(){const ps=purchased();
+ if(!ps.length)return `<h2>My scanned tickets</h2><p class="empty">No scanned tickets yet. Open a game, scan a ticket screenshot, and it shows up here with what it won.</p>`;
+ const byGame={};ps.forEach(p=>{(byGame[p.game]=byGame[p.game]||[]).push(p)});
+ let h=`<h2>My scanned tickets</h2><p class="note" style="margin-top:0">Every ticket you scanned, by game, state and draw date. Under each ball: drawn minus picked. Prizes are base prizes before tax; check big wins with the lottery.</p>`;
+ for(const g of G){const list=byGame[g.id];if(!list)continue;h+=`<h3 style="font-size:19px;margin:18px 0 6px">${esc(g.name)}</h3>`;
+  const bySt={};list.forEach(p=>{const st=p.state||stateOf(g);(bySt[st]=bySt[st]||[]).push(p)});
+  for(const[st,arr]of Object.entries(bySt)){h+=`<p class="note" style="margin:6px 0 4px"><b>${esc(st)}</b></p>`;
+   const byDate={};arr.forEach(p=>{(byDate[p.drawDate||'']=byDate[p.drawDate||'']||[]).push(p)});
+   for(const date of Object.keys(byDate).sort().reverse()){const items=byDate[date];
+    h+=`<div class="pick"><div style="font-weight:600;margin-bottom:6px">${date?esc(dLabel(date)):'No draw date'}${date&&jackpotReset(g.id,date)?'<span class="tag" style="background:var(--red);color:#fff">Jackpot won this draw, so it reset</span>':''}</div>`;
+    for(const p of items){const res=ticketResults(p);const main=res[0];
+     const c=main.d?compare(g,p,main.d):null;
+     const cells=p.main.map((v,i)=>{const x=c&&c.cells[i];return `<div class="pc${g.kind==='teams'?' t':''}"><span class="b${g.kind==='teams'?' t':''}${x&&(x.hit||(g.kind!=='digits'&&x.inSet))?' h':''}">${inner(g,v)}</span><span class="df ${x?dfCls(x.diff):''}">${x?(x.hit?'hit':sgn(x.diff)):''}</span></div>`}).join('')+(g.bonus&&p.bonus!=null?`<div class="pc"><span class="b bo${c&&c.bonus&&c.bonus.hit?' h':''}">${esc(p.bonus)}</span><span class="df">${c&&c.bonus?(c.bonus.hit?'hit':sgn(c.bonus.diff)):''}</span></div>`:'');
+     const lines=res.map(o=>{const nm=o.gid==='pbdp'?'Double Play: ':(res.length>1?'Powerball: ':'');if(!o.d)return `${nm}draw not loaded yet`;if(!o.r)return `${nm}${c?c.hits:'?'} matched`;
+      return `${nm}${esc(o.r.tier)}, <b>${esc(o.r.text)}</b>${o.r.note?` <span class="note">${esc(o.r.note)}</span>`:''}`});
+     h+=`<div class="pr">${cells}</div><div class="pm">${lines.join('<br>')}${p.mult?'<br>Multiplier add-on':''}${typeof p.cost==='number'?` · cost ${P_().money(p.cost)}`:''}</div>`}
+    h+='</div>'}}}
+ return h}
+function spendHtml(){const ps=purchased();const now=etWall();const ym=iso=>String(iso||'').slice(0,7);const thisM=isoDay(now).slice(0,7);
+ const lastM=(()=>{const d=new Date(now);d.setUTCDate(1);d.setUTCMonth(d.getUTCMonth()-1);return isoDay(d.getTime()).slice(0,7)})();
+ const sum=(arr)=>{let spent=0,won=0,big=0,pend=0;arr.forEach(p=>{spent+=ticketCost(p);ticketResults(p).forEach(o=>{if(!o.d){pend++;return}if(!o.r)return;if(o.r.amount>0)won+=o.r.amount;else if(o.r.won&&o.r.amount==null)big++})});return{spent,won,big,pend,n:arr.length}};
+ const m=P_()?P_().money:(v=>'$'+v);
+ const row=(label,s)=>`<tr><td>${esc(label)}</td><td>${m(s.spent)}</td><td>${m(s.won)}${s.big?' + '+s.big+' big prize'+(s.big>1?'s':''):''}</td><td style="color:${s.won-s.spent>=0?'var(--ok,#2e7d32)':'var(--err)'}">${s.won-s.spent>=0?'+':'−'}${m(Math.abs(s.won-s.spent))}</td></tr>`;
+ const all=sum(ps),cm=sum(ps.filter(p=>ym(p.drawDate)===thisM)),lm=sum(ps.filter(p=>ym(p.drawDate)===lastM));
+ const budget=Number(S.settings.budget)||0;
+ let h=`<h2>Spend vs won</h2><p class="note" style="margin-top:0">From your scanned tickets. Cost is what the ticket shows, or the game's price with add-ons when the scan didn't read it. Winnings are base prizes before tax.</p>`;
+ if(!ps.length)return h+'<p class="empty">Scan tickets to see this.</p>'+budgetHtml(budget);
+ if(budget>0)h+=`<p style="margin:6px 0"><b>This month:</b> ${m(cm.spent)} of your ${m(budget)} budget${cm.spent>budget?', over by '+m(cm.spent-budget):''}.</p><div style="height:10px;border-radius:6px;background:var(--line);overflow:hidden;margin:0 0 10px"><div style="height:100%;width:${Math.min(100,cm.spent/budget*100).toFixed(0)}%;background:${cm.spent>budget?'var(--err)':'var(--red)'}"></div></div>`;
+ h+=`<table style="width:100%;border-collapse:collapse;font-size:15px"><tr><th style="text-align:left">When</th><th style="text-align:left">Spent</th><th style="text-align:left">Won</th><th style="text-align:left">Net</th></tr>${row('This month',cm)}${row('Last month',lm)}${row('All time',all)}</table>`;
+ h+=`<h3 style="font-size:18px;margin:16px 0 6px">By game, all time</h3><table style="width:100%;border-collapse:collapse;font-size:15px"><tr><th style="text-align:left">Game</th><th style="text-align:left">Spent</th><th style="text-align:left">Won</th><th style="text-align:left">Net</th></tr>${G.map(g=>{const a=ps.filter(p=>p.game===g.id);return a.length?row(g.name,sum(a)):''}).join('')}</table>`;
+ if(all.pend)h+=`<p class="note">${all.pend} ticket result${all.pend>1?'s are':' is'} waiting on a draw that isn't loaded yet.</p>`;
+ return h+budgetHtml(budget)}
+function budgetHtml(b){return `<label class="f" style="margin-top:14px">Monthly budget (optional)<input id="budgetIn" inputmode="decimal" placeholder="Like 40" value="${b>0?esc(b):''}"></label><div class="row"><button class="btn" type="button" data-act="budgetsave">Save budget</button></div>`}
+// ---------- Alerts: web push from the site's server ----------
+const PUSH={on:false,busy:false,msg:'',checked:false};
+const standalone=()=>!!(window.navigator&&window.navigator.standalone)||(window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches);
+const pushOk=()=>typeof window!=='undefined'&&'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
+async function swReg(){if(HASC||!('serviceWorker' in navigator))return null;try{return await navigator.serviceWorker.register('sw.js')}catch(e){return null}}
+async function pushState(){if(!pushOk()){PUSH.checked=true;return}try{const r=await navigator.serviceWorker.getRegistration();const s=r&&await r.pushManager.getSubscription();PUSH.on=!!s&&Notification.permission==='granted'}catch(e){}PUSH.checked=true}
+const b64u=s=>{const p='='.repeat((4-s.length%4)%4);const b=atob((s+p).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from(b,c=>c.charCodeAt(0))};
+// Upcoming sales cutoffs for games where you've saved picks but haven't scanned a ticket for that draw.
+function alertReminders(){const out=[];const offs=etWall()-Date.now();const recent=Date.now()-14*864e5;
+ for(const g of G){if(g.id==='pbdp')continue;const guesses=Object.values(S.picks).some(p=>p.game===g.id&&!p.purchased&&p.created>recent);if(!guesses)continue;
+  const st=stateOf(g);const now=etWall();const day0=Math.floor(now/864e5);let k2=0;
+  for(let k=0;k<8&&k2<3;k++){const day=day0+k;const dow=new Date(day*864e5).getUTCDay();if(!g.days.includes(dow))continue;
+   for(const se of g.ses){const cw=day*864e5+mins(cutFor(g,se,st))*6e4;if(cw<=now)continue;const date=isoDay(day*864e5);
+    const bought=Object.values(S.picks).some(p=>p.purchased&&p.game===g.id&&p.drawDate===date&&(!se.nm||!p.session||p.session===se.nm));
+    if(!bought)out.push({game:g.id,name:g.name+(se.nm?' '+se.nm:''),draw:date,session:se.nm||null,cutAt:cw-offs,cutText:fmtTime(cutFor(g,se,st))+' ET',state:st});k2++}}}
+ return out.slice(0,40)}
+function alertTickets(){const since=isoDay(etWall()-21*864e5);return purchased().filter(p=>p.drawDate&&p.drawDate>=since).slice(0,300).map(p=>({id:String(p.id).slice(0,40),game:p.game,draw:p.drawDate,main:p.main,bonus:p.bonus??null,mult:!!p.mult,dp:!!p.dp}))}
+async function pushSync(){if(HASC||!PUSH.on)return;try{const r=await navigator.serviceWorker.getRegistration();const s=r&&await r.pushManager.getSubscription();if(!s)return;
+ await fetch('/api/push',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'save',sub:s.toJSON(),reminders:S.settings.alRem===false?[]:alertReminders(),tickets:S.settings.alWin===false?[]:alertTickets()})})}catch(e){}}
+async function pushOn(){PUSH.busy=true;PUSH.msg='';renderView();
+ try{if(!pushOk())throw new Error(standalone()?'This phone doesn\'t support alerts from websites. iPhones need iOS 16.4 or newer.':'Add The Oracle to your Home Screen first, then open it from there.');
+  const perm=await Notification.requestPermission();if(perm!=='granted')throw new Error('Notifications are off for The Oracle. You can turn them on in Settings, Notifications, The Oracle.');
+  const reg=(await swReg())||await navigator.serviceWorker.ready;const kr=await fetch('/api/push');if(!kr.ok)throw new Error('The alert service didn\'t answer. Try again in a minute.');const {key}=await kr.json();
+  const sub=(await reg.pushManager.getSubscription())||await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(key)});
+  PUSH.on=true;await pushSync();PUSH.msg='Alerts are on for this phone.'}catch(e){PUSH.msg=e.message||'Could not turn on alerts.'}
+ PUSH.busy=false;renderView()}
+async function pushOff(){try{const r=await navigator.serviceWorker.getRegistration();const s=r&&await r.pushManager.getSubscription();if(s){await fetch('/api/push',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'remove',endpoint:s.endpoint})}).catch(()=>{});await s.unsubscribe()}}catch(e){}PUSH.on=false;PUSH.msg='Alerts are off for this phone.';renderView()}
+async function pushTest(){try{const r=await navigator.serviceWorker.getRegistration();const s=r&&await r.pushManager.getSubscription();if(!s)throw 0;const x=await fetch('/api/push',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'test',endpoint:s.endpoint})});PUSH.msg=x.ok?'Test sent. It should show in a few seconds.':'The test didn\'t send. Try turning alerts off and on.'}catch(e){PUSH.msg='Turn alerts on first.'}renderView()}
+function alertsHtml(){if(HASC)return '<h2>Alerts</h2><p class="note">Alerts work on the website version of The Oracle.</p>';
+ if(!PUSH.checked){pushState().then(renderView)}
+ const home=standalone();
+ let h=`<h2>Alerts</h2><p class="note" style="margin-top:0">The Oracle can alert this phone when sales are about to close for a draw you've saved picks for but haven't scanned a ticket for (about an hour before the cutoff, and again 15 minutes before), and when a scanned ticket wins, with the amount.</p>`;
+ if(!home&&!PUSH.on)h+=`<p><b>On iPhone, alerts only work from the Home Screen app.</b> In Safari, tap the Share button, then Add to Home Screen. Open The Oracle from that new icon, come back to this tab, and turn alerts on. Your picks on this browser don't carry over to the Home Screen app, so back them up under More first and restore them there.</p>`;
+ h+=`<div class="row">${PUSH.on?'<button class="btn" type="button" data-act="pushtest">Send a test alert</button><button class="btn" type="button" data-act="pushoff">Turn alerts off</button>':`<button class="btn pri" type="button" data-act="pushon" ${PUSH.busy?'disabled':''}>${PUSH.busy?'Turning on…':'Turn on alerts'}</button>`}</div>
+ <label class="f" style="display:flex;gap:10px;align-items:center;color:var(--ink)"><input type="checkbox" id="alRem" ${S.settings.alRem===false?'':'checked'} style="min-height:0;width:22px;height:22px">Sales closing soon, when I haven't scanned a ticket</label>
+ <label class="f" style="display:flex;gap:10px;align-items:center;color:var(--ink)"><input type="checkbox" id="alWin" ${S.settings.alWin===false?'':'checked'} style="min-height:0;width:22px;height:22px">When a scanned ticket wins</label>
+ <p class="msg" id="pushMsg">${esc(PUSH.msg||'')}</p>
+ <p class="note">To do this while the app is closed, turning on alerts keeps your recent scanned tickets' numbers, your upcoming sales cutoffs and this phone's alert address on this site's server. Nick, who runs the site, could see them there. Turning alerts off removes them.</p>`;
+ const rem=alertReminders();if(PUSH.on&&S.settings.alRem!==false)h+=`<p class="note">${rem.length?'Next reminders: '+rem.slice(0,4).map(r=>`${esc(r.name)} ${esc(dLabel(r.draw))}, cutoff ${esc(r.cutText)}`).join('; '):'No reminders due: every game with saved picks has a scanned ticket, or you have no recent picks.'}</p>`;
+ return h}
+
 // ---------- Who won: jackpot winners, where they were sold, and big secondary prizes, per draw ----------
 const WIN_SITE={jc5:'https://www.njlottery.com',th:'https://www.palottery.pa.gov',pb:'https://www.powerball.com',pbdp:'https://www.powerball.com',mm:'https://www.megamillions.com',m4l:'https://www.njlottery.com',xo:'https://www.njlottery.com',nj6:'https://www.njlottery.com',la:'https://www.delottery.com',de5:'https://www.delottery.com'};
 const winKey=d=>d.date+'|'+(d.session||'');
@@ -695,7 +791,7 @@ function jkRead(g){const st=S.settings.jk||(S.settings.jk={state:'NJ',fed:37,stR
  UI.jkJ=UI.jkJ||{};UI.jkC=UI.jkC||{};const j=moneyParse(v('jkJ'));const c=moneyParse(v('jkC'));UI.jkJ[g.id]=j;UI.jkC[g.id]=c;
  const ns=v('jkS');if(ns&&ns!==st.state){st.state=ns;st.stRate=null}else{const r=v('jkSR');st.stRate=r===''?null:Number(r)}
  st.fed=Number(v('jkF'))||0;UI.jkT=UI.jkT||{};UI.jkT[g.id]=(v('jkT')||'').slice(0,30);try{writeSettings()}catch(e){}persist();renderJack()}
-function renderTabs(){$('tabs').innerHTML=G.map(g=>`<button class="tab" role="tab" data-tab="${g.id}" aria-selected="${g.id===S.tab}">${esc(g.name)}</button>`).join('')}
+function renderTabs(){$('tabs').innerHTML=G.map(g=>`<button class="tab" role="tab" data-tab="${g.id}" aria-selected="${g.id===S.tab}">${esc(g.name)}</button>`).join('')+(HASC?'':VIEWS.map(v=>`<button class="tab" role="tab" data-tab="${v.id}" aria-selected="${v.id===S.tab}">${esc(v.name)}</button>`).join(''))}
 function g0(){return GM[S.tab]||G[0]}
 function renderHero(){const g=g0();const gd=gameData(g.id);const nd=nextDraw(g);const sts=Object.keys(g.ses[0].cut);const st=stateOf(g);
  const jp=gd.jackpot?esc(gd.jackpot):esc(g.fb);
@@ -858,7 +954,7 @@ function renderMore(){const g=g0();const sts=Object.keys(g.ses[0].cut);const de=
  <label class="f">Or paste backup text<input id="bkText" placeholder="Paste here, then tap Restore"></label>
  <div class="row"><button class="btn" type="button" data-act="bkrestore">Restore</button></div><p class="msg" id="bkMsg"></p></details>
  ${HASC?'':(SB.on?'':npOwnerHtml())+sbSetupHtml()}
- <p class="note" style="margin-top:16px">${HASC?'Picks save to your Claude account, so they follow you to any device.':'Draws for Powerball, Double Play, Mega Millions and Millionaire for Life come from New York State open data (data.ny.gov). Jackpots, the latest draw and who won are read from the official lottery sites (Powerball, Mega Millions, NJ Lottery and PA Lottery) every minute right after a drawing until results are posted, and every 15 minutes otherwise. <a href="live.html">Live data check</a>. Build Dec 28, 7:20 PM.'} This app only keeps track of picks. It doesn't buy tickets.</p>`}
+ <p class="note" style="margin-top:16px">${HASC?'Picks save to your Claude account, so they follow you to any device.':'Draws for Powerball, Double Play, Mega Millions and Millionaire for Life come from New York State open data (data.ny.gov). Jackpots, the latest draw and who won are read from the official lottery sites (Powerball, Mega Millions, NJ Lottery and PA Lottery) every minute right after a drawing until results are posted, and every 15 minutes otherwise. <a href="live.html">Live data check</a>. Build Dec 28, 10:30 PM.'} This app only keeps track of picks. It doesn't buy tickets.</p>`}
 
 // ---------- storage (Claude db, private to you) ----------
 let DB=null,UID=null,ready=false;
@@ -876,8 +972,9 @@ async function initDb(){try{const c=window.claude;if(!c||!c.use)return;const db=
 }catch(e){}}
 let chain=Promise.resolve();
 function q(fn){chain=chain.then(fn).catch(()=>{});return chain}
-function writePick(p){sbUp(p);if(!DB||!ready){p._pending=true;return}const o=Object.assign({},p);delete o._pending;p._pending=true;q(()=>DB.doc('data/users/'+UID+'/p_'+p.id).set(o).then(()=>{if(S.picks[p.id])delete S.picks[p.id]._pending}))}
-function delPick(id){sbDel(id);if(DB&&ready)q(()=>DB.doc('data/users/'+UID+'/p_'+id).delete())}
+let PSYNC_T=0;function pushSoon(){if(HASC||!PUSH.on)return;clearTimeout(PSYNC_T);PSYNC_T=window.setTimeout(pushSync,1500)}
+function writePick(p){pushSoon();sbUp(p);if(!DB||!ready){p._pending=true;return}const o=Object.assign({},p);delete o._pending;p._pending=true;q(()=>DB.doc('data/users/'+UID+'/p_'+p.id).set(o).then(()=>{if(S.picks[p.id])delete S.picks[p.id]._pending}))}
+function delPick(id){pushSoon();sbDel(id);if(DB&&ready)q(()=>DB.doc('data/users/'+UID+'/p_'+id).delete())}
 function writeGame(id){if(!DB||!ready)return;const gd=S.games[id];if(!gd)return;q(()=>DB.doc('data/users/'+UID+'/g_'+id).set(JSON.parse(JSON.stringify(gd))))}
 function writeSettings(){if(!DB||!ready)return;q(()=>DB.doc('data/users/'+UID+'/settings').set(JSON.parse(JSON.stringify(S.settings))))}
 
@@ -951,6 +1048,10 @@ document.addEventListener('click',async e=>{const t=e.target.closest('button,[da
  if(act==='npshare'||act==='npunshare'){const c=t.closest('[data-pid]');const pp=c&&S.picks[c.dataset.pid];if(!pp)return;t.disabled=true;
   try{if(act==='npshare')await npShare(g,pp);else await npPost({action:'remove',id:pp.id});renderNick();renderPicks()}catch(e){t.disabled=false;const m=$('npMsg');if(m){m.textContent=e.message;m.scrollIntoView({block:'center'})}}return}
  if(act==='upd'){update(g,false);if(!HASC)liveLoad();return}
+ if(act==='pushon'){pushOn();return}
+ if(act==='pushoff'){pushOff();return}
+ if(act==='pushtest'){pushTest();return}
+ if(act==='budgetsave'){const v=parseFloat(String(($('budgetIn')||{}).value||'').replace(/[$,\s]/g,''));S.settings.budget=Number.isFinite(v)&&v>0?Math.round(v*100)/100:0;try{writeSettings()}catch(e){}persist();renderView();return}
  if(act==='jpedit'){UI.jpEdit=UI.jpEdit===g.id?null:g.id;renderHero();const i=$('jpIn');if(i)i.focus();return}
  if(act==='jpsave'){const v=($('jpIn')||{}).value||'';const gd=gameData(g.id);gd.jackpot=v.trim().slice(0,40)||null;gd.cash=null;gd.jpManualAt=Date.now();UI.jpEdit=null;writeGame(g.id);render();return}
  if(act==='bkcopy'){const txt=JSON.stringify(backup());try{await navigator.clipboard.writeText(txt);$('bkMsg').textContent='Backup copied. Paste it into a note or a message to yourself.'}catch(e){$('bkText').value=txt;$('bkMsg').textContent='Copy did not work here. The backup text is in the paste box below: select it all and copy.'}return}
@@ -975,7 +1076,7 @@ document.addEventListener('click',async e=>{const t=e.target.closest('button,[da
 function backup(){return{app:'lottery-picks',v:1,saved:new Date().toISOString(),picks:S.picks,games:S.games,settings:S.settings}}
 function restore(txt){const m=$('bkMsg');let o;try{o=JSON.parse(txt)}catch(e){m.textContent='That is not a backup from this app.';return}
  if(!o||o.app!=='lottery-picks'||typeof o.picks!=='object'){m.textContent='That is not a backup from this app.';return}
- let n=0;for(const[id,p]of Object.entries(o.picks||{})){const g=GM[p&&p.game];if(!g||!Array.isArray(p.main)||S.picks[id])continue;const c={id:String(id).slice(0,40),game:g.id,main:p.main.slice(0,g.n),bonus:p.bonus??null,created:Number(p.created)||Date.now(),name:String(p.name||'').slice(0,40),from:p.from||null};if(valid(g,c.main,g.bonus?Number(c.bonus):null))continue;S.picks[c.id]=c;writePick(c);n++}
+ let n=0;for(const[id,p]of Object.entries(o.picks||{})){const g=GM[p&&p.game];if(!g||!Array.isArray(p.main)||S.picks[id])continue;const c={id:String(id).slice(0,40),game:g.id,main:p.main.slice(0,g.n),bonus:p.bonus??null,created:Number(p.created)||Date.now(),name:String(p.name||'').slice(0,40),from:p.from||null,purchased:!!p.purchased};if(/^\d{4}-\d{2}-\d{2}$/.test(p.drawDate||''))c.drawDate=p.drawDate;if(g.id==='pb'&&p.dp!=null)c.dp=!!p.dp;if(p.mult)c.mult=true;if(['NJ','DE','PA'].includes(p.state))c.state=p.state;if(Number.isFinite(p.cost)&&p.cost>=0)c.cost=p.cost;if(p.session==='Day'||p.session==='Night')c.session=p.session;if(valid(g,c.main,g.bonus?Number(c.bonus):null))continue;S.picks[c.id]=c;writePick(c);n++}
  let d=0;for(const[gid,gd]of Object.entries(o.games||{})){const g=GM[gid];if(!g||!gd)continue;d+=mergeDraws(g,(gd.draws||[]).map(x=>Object.assign({},x,{multiplier:x.mult})));if(gd.jackpot&&!gameData(gid).jackpot)gameData(gid).jackpot=String(gd.jackpot).slice(0,40);writeGame(gid)}
  render();$('bkMsg').textContent=`Restored ${n} pick${n===1?'':'s'} and ${d} draw${d===1?'':'s'}. Picks you already had were kept.`}
 function readEd(g,ed,inDraw){const pre=inDraw?'ed-d'+g.id:'ed-'+g.id;
@@ -983,6 +1084,7 @@ function readEd(g,ed,inDraw){const pre=inDraw?'ed-d'+g.id:'ed-'+g.id;
  if(g.bonus){const f=$(pre+'-b');if(f){const n=f.value.trim();ed.bonus=n===''?'':Number(n)}}
  if(!inDraw){const nm=$('ed-'+g.id+'-name');if(nm)ed.name=nm.value}}
 document.addEventListener('change',e=>{const t=e.target;const g=g0();
+ if(t.id==='alRem'||t.id==='alWin'){S.settings[t.id]=!!t.checked;try{writeSettings()}catch(e){}persist();pushSync();renderView();return}
  if(t.id==='npAuto'){S.settings.npRemember=t.checked;if(!t.checked)UI.shareNext=false;try{writeSettings()}catch(e){persist()}return}
  if(t.dataset&&t.dataset.lag){const pp=S.picks[t.dataset.lag];const v=Math.max(0,Math.min(60,parseInt(t.value,10)||0));if(pp){pp.lag=v;writePick(pp);persist();renderPicks()}return}
  if(t.id==='scanFile'){const f=t.files&&t.files[0];t.value='';scanStart(f);return}
@@ -1006,7 +1108,7 @@ setInterval(()=>{const g=g0();const nd=nextDraw(g);const el=$('cdLeft');if(el&&n
 function hotSnap(){try{window.claude?.hot?.snapshot?.(()=>({tab:S.tab,ed:UI.ed}))}catch(e){}}
 function autoRefresh(){const g=g0();const gd=gameData(g.id);let ok=!HASC&&!!NY[g.id];try{ok=ok||(HASC&&localStorage.getItem(LS+'-sampled')==='1')}catch(e){}
  if(ok&&!UI.busy[g.id]&&(!gd.updatedAt||Date.now()-gd.updatedAt>6*36e5))update(g,false)}
-function start(d){if(d&&d.tab&&GM[d.tab])S.tab=d.tab;if(d&&d.ed)UI.ed=d.ed;render();loadNick();sbInit();initDb();setTimeout(autoRefresh,1500);if(!HASC){setTimeout(liveLoad,600);setTimeout(lastLoad,1200)}}
+function start(d){if(d&&d.tab&&(GM[d.tab]||isView(d.tab)))S.tab=d.tab;if(HASC&&isView(S.tab))S.tab=G[0].id;if(d&&d.ed)UI.ed=d.ed;render();loadNick();sbInit();initDb();setTimeout(autoRefresh,1500);if(!HASC){setTimeout(liveLoad,600);setTimeout(lastLoad,1200);swReg().then(()=>pushState()).then(()=>{if(PUSH.on)pushSync();if(isView(S.tab))renderView()})}}
 const h=window.claude?.hot;if(h&&h.ready)h.ready(start);else start(h?.data??{});
 }
 </script>

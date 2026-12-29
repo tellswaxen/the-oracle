@@ -182,6 +182,18 @@ async function readNJ(gameName, n, max, page, debug) {
       const nums = reg ? (reg.primary || []).map(Number).filter((v) => Number.isInteger(v) && v >= 1 && v <= max) : [];
       const date = closed.drawTime ? ET_DAY.format(new Date(Number(closed.drawTime))) : null;
       if (date && nums.length >= n) res.draw = { date, main: nums.slice(0, n), bonus: null, multiplier: Number(reg.multiplier) > 1 ? `${Number(reg.multiplier)}x` : null };
+      if (res.draw) {
+        // Prize per winning ticket for each match level, in dollars, as the NJ Lottery posted for this draw.
+        const prizes = {};
+        for (const t of closed.prizeTiers || []) {
+          if (!/regular/i.test(t.drawType || "")) continue;
+          const nm = String(t.name || "").trim().replace(/\s+/g, " ").replace(/ ?(ANNU|CASH)$/i, "");
+          if (/^\d\/\d( B-E)?$/.test(nm) && Number(t.shareAmount) >= 0) prizes[nm] = Math.max(prizes[nm] || 0, Number(t.shareAmount) / 100);
+        }
+        res.draw.prizes = prizes;
+        const be = (reg.primary || []).map(String).find((x) => /^B-\d+$/.test(x));
+        if (be) res.draw.bullseye = Number(be.slice(2));
+      }
       const tiers = (closed.prizeTiers || []).filter((t) => /regular/i.test(t.drawType || ""));
       const tn = (t) => String(t.name || "").trim();
       const top = tiers.filter((t) => tn(t).startsWith(`${n}/${n}`));

@@ -1,0 +1,65 @@
+// /api/push: alert sign-ups for phones. GET gives the site's public alert key (made once, kept in Netlify Blobs).
+// POST {action:"save", sub, reminders, tickets} stores what the alert checker needs; "remove" deletes it; "test" sends one alert.
+import { getStore } from "@netlify/blobs";
+import webpush from "web-push";
+import { vapid, deviceKey } from "../lib/push-core.mjs";
+
+const json = (b, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+const MAX_DEVICES = 40;
+const GAMES = new Set(["pb", "pbdp", "mm", "la", "m4l", "nj6", "jc5", "th", "xo", "de5"]);
+
+const isDate = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ""));
+function cleanSub(s) {
+  if (!s || typeof s.endpoint !== "string" || !/^https:\/\/[^\s"'<>]+$/.test(s.endpoint) || s.endpoint.length > 600) return null;
+  const k = s.keys || {};
+  if (typeof k.p256dh !== "string" || typeof k.auth !== "string" || k.p256dh.length > 200 || k.auth.length > 100) return null;
+  return { endpoint: s.endpoint, keys: { p256dh: k.p256dh, auth: k.auth } };
+}
+function cleanReminders(a) {
+  return (Array.isArray(a) ? a : []).slice(0, 40).filter((r) => r && GAMES.has(r.game) && isDate(r.draw) && Number.isFinite(Number(r.cutAt))).map((r) => ({
+    game: r.game, name: String(r.name || "").slice(0, 40), draw: r.draw, session: r.session === "Day" || r.session === "Night" ? r.session : null,
+    cutAt: Number(r.cutAt), cutText: String(r.cutText || "").slice(0, 20), state: String(r.state || "").slice(0, 2),
+  }));
+}
+function cleanTickets(a) {
+  return (Array.isArray(a) ? a : []).slice(0, 300).filter((t) => t && GAMES.has(t.game) && isDate(t.draw) && Array.isArray(t.main) && t.main.length <= 8).map((t) => ({
+    id: String(t.id || "").replace(/[^a-z0-9]/gi, "").slice(0, 40), game: t.game, draw: t.draw,
+    main: t.main.map((v) => (typeof v === "number" ? v : String(v).slice(0, 3))), bonus: t.bonus == null ? null : Number(t.bonus), mult: !!t.mult, dp: !!t.dp,
+  }));
+}
+
+export default async (req) => {
+  const store = getStore({ name: "oracle-push", consistency: "strong" });
+  if (req.method === "GET") { const k = await vapid(store); return json({ key: k.publicKey }); }
+  let body;
+  try { body = await req.json(); } catch { return json({ error: "bad request" }, 400); }
+  if (body.action === "save") {
+    const sub = cleanSub(body.sub);
+    if (!sub) return json({ error: "That alert sign-up doesn't look right." }, 400);
+    const id = await deviceKey(sub.endpoint);
+    const old = await store.get(id, { type: "json" }).catch(() => null);
+    if (!old) {
+      const { blobs } = await store.list({ prefix: "d:" });
+      if (blobs.length >= MAX_DEVICES) return json({ error: "Too many phones signed up for alerts." }, 429);
+    }
+    await store.setJSON(id, { sub, reminders: cleanReminders(body.reminders), tickets: cleanTickets(body.tickets), sent: (old && old.sent) || {}, created: (old && old.created) || Date.now(), updated: Date.now() });
+    return json({ ok: true });
+  }
+  if (body.action === "remove" || body.action === "test") {
+    const id = await deviceKey(body.endpoint || "");
+    const dev = await store.get(id, { type: "json" }).catch(() => null);
+    if (body.action === "remove") { await store.delete(id); return json({ ok: true }); }
+    if (!dev) return json({ error: "This phone isn't signed up for alerts." }, 404);
+    const k = await vapid(store);
+    webpush.setVapidDetails("https://lottery-picks-nick.netlify.app", k.publicKey, k.privateKey);
+    try {
+      await webpush.sendNotification(dev.sub, JSON.stringify({ title: "The Oracle", body: "Alerts are working on this phone.", tag: "test", url: "/" }), { TTL: 300 });
+      return json({ ok: true });
+    } catch (e) {
+      if (e.statusCode === 404 || e.statusCode === 410) await store.delete(id);
+      return json({ error: "The alert didn't send." }, 502);
+    }
+  }
+  return json({ error: "bad action" }, 400);
+};
+export const config = { path: "/api/push", method: ["GET", "POST"] };
