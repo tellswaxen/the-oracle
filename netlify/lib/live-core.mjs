@@ -6,9 +6,7 @@ const UA = "TheOracle/1.0 (personal lottery tracker; checks public results about
 const MON = { Jan: 1, Feb: 2, Mar: 3, Apr: 4, May: 5, Jun: 6, Jul: 7, Aug: 8, Sep: 9, Oct: 10, Nov: 11, Dec: 12 };
 
 // Games with no source wired up yet. The site falls back to hand entry for these.
-const MANUAL = {
-  de5: "Delaware Play 5 has a fixed top prize, so there's no jackpot to read.",
-};
+const MANUAL = {};
 
 export const json = (body, status = 200, maxAge = 0) =>
   new Response(JSON.stringify(body), {
@@ -248,6 +246,53 @@ async function readPA(nameRe, debug, maxOk) {
 const readTreasureHunt = (debug) => readPA("Treasure\\s+Hunt", debug, 2e6);
 const readXsOs = (debug) => readPA("(?:Powerball\\s+)?Xs\\s*(?:&|and)\\s*Os", debug, 1e8);
 
+
+// Delaware Play 5: the DE Lottery's monthly results page lists each drawing, newest first, two a day.
+// The page doesn't label Day and Night, so the first row of a date is taken as Night and the second as Day;
+// a date with one row is the Day drawing (drawn first, at 1:58 PM).
+async function readPlay5(debug) {
+  const res = { status: "error", source: "https://www.delottery.com/Drawing-Games/Play-5" };
+  const now = new Date();
+  const ym = (d) => [d.toLocaleString("en-US", { timeZone: "America/New_York", year: "numeric" }), d.toLocaleString("en-US", { timeZone: "America/New_York", month: "2-digit" })];
+  const months = [ym(now)];
+  const prev = new Date(now.getTime() - 20 * 864e5); if (ym(prev).join() !== months[0].join()) months.push(ym(prev));
+  try {
+    const rows = [];
+    for (const [y, m] of months) {
+      const url = `https://www.delottery.com/Winning-Numbers/Search-Winners/${y}/${m}/Play5`;
+      const r = await get(url);
+      res.http = r.status;
+      if (!r.ok) { if (!rows.length) throw new Error(`The page answered ${r.status}`); continue; }
+      for (const tr of r.body.matchAll(/<tr[\s\S]*?<\/tr>/gi)) {
+        const cells = [...tr[0].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)].map((c) => c[1]);
+        if (cells.length < 3 || !/play\s*5/i.test(toText(cells[0]))) continue;
+        const dm = toText(cells[1]).match(/(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);
+        const digits = (cells[2].replace(/<[^>]+>/g, " ").match(/\b\d\b/g) || []).map(Number);
+        if (!dm || digits.length !== 5) continue;
+        const yr = dm[3].length === 2 ? "20" + dm[3] : dm[3];
+        rows.push({ date: `${yr}-${dm[1].padStart(2, "0")}-${dm[2].padStart(2, "0")}`, main: digits });
+      }
+      if (rows.length >= 6) break;
+    }
+    if (!rows.length) throw new Error("No Play 5 rows on the DE Lottery page.");
+    const byDate = new Map();
+    for (const r of rows) { if (!byDate.has(r.date)) byDate.set(r.date, []); byDate.get(r.date).push(r); }
+    const draws = [];
+    for (const [date, list] of [...byDate.entries()].sort((a, b) => b[0].localeCompare(a[0]))) {
+      if (list.length >= 2) { draws.push({ date, session: "Night", main: list[0].main, bonus: null, multiplier: null }); draws.push({ date, session: "Day", main: list[1].main, bonus: null, multiplier: null }); }
+      else draws.push({ date, session: "Day", main: list[0].main, bonus: null, multiplier: null });
+    }
+    res.draws = draws.slice(0, 20);
+    res.draw = res.draws[0];
+    res.jackpot = "Straight pays $50,000 on $1";
+    res.status = "live";
+    if (debug) res.debug = { rows: rows.slice(0, 6) };
+  } catch (e) {
+    res.error = e.name === "AbortError" ? "The DE Lottery took too long to answer." : String(e.message || e).slice(0, 160);
+  }
+  return res;
+}
+
 // Mega Millions renders its page with JavaScript; its page reads this data service.
 // Falls back to the Texas Lottery's Mega Millions page, which prints the jackpot in the HTML.
 async function readMegaMillions(debug) {
@@ -363,6 +408,7 @@ export const READERS = {
   jc5: (debug) => readNJ("Cash 5", 5, 45, JC5, debug),
   th: (debug) => readTreasureHunt(debug),
   xo: (debug) => readXsOs(debug),
+  de5: (debug) => readPlay5(debug),
 };
 // Draw days (0 = Sunday) and draw time in Eastern time, from the official game pages.
 const ALL = [0, 1, 2, 3, 4, 5, 6];
@@ -370,6 +416,7 @@ export const SCHED = {
   pb: { days: [1, 3, 6], t: "22:59" }, pbdp: { days: [1, 3, 6], t: "22:59" }, la: { days: [1, 3, 6], t: "23:00" },
   mm: { days: [2, 5], t: "23:00" }, m4l: { days: ALL, t: "23:15" }, nj6: { days: [1, 4, 6], t: "22:57" },
   jc5: { days: ALL, t: "22:57" }, th: { days: ALL, t: "13:35", noDraw: true }, xo: { days: [0], t: "22:00", noDraw: true },
+  de5: { days: ALL, t: "13:58", times: ["13:58", "19:57"], sessions: ["Day", "Night"] },
 };
 export const WINDOW = 150 * 60 * 1000; // check every minute for up to 2.5 hours after a drawing
 const ET_PARTS = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23", weekday: "short" });
@@ -380,12 +427,16 @@ const isoUTC = (ms) => new Date(ms).toISOString().slice(0, 10);
 export function lastDraw(id, now = Date.now()) {
   const s = SCHED[id]; if (!s) return null;
   const { wall } = etWall(now);
-  const [h, m] = s.t.split(":").map(Number);
+  const times = s.times || [s.t];
   for (let k = 0; k < 8; k++) {
     const day = Math.floor(wall / 864e5) - k;
     const wd = new Date(day * 864e5).getUTCDay();
-    const at = day * 864e5 + (h * 60 + m) * 6e4;
-    if (s.days.includes(wd) && at <= wall) return { date: isoUTC(day * 864e5), ago: wall - at };
+    if (!s.days.includes(wd)) continue;
+    for (let i = times.length - 1; i >= 0; i--) {
+      const [h, m] = times[i].split(":").map(Number);
+      const at = day * 864e5 + (h * 60 + m) * 6e4;
+      if (at <= wall) return { date: isoUTC(day * 864e5), ago: wall - at, session: s.sessions ? s.sessions[i] : null };
+    }
   }
   return null;
 }
@@ -394,7 +445,10 @@ export function pendingFor(id, stored, now = Date.now()) {
   const d = lastDraw(id, now);
   if (!d || d.ago > WINDOW) return false;
   if (SCHED[id].noDraw) return !stored || (stored.readAt || 0) < now - d.ago; // jackpot only: one read after the drawing
-  return !(stored && stored.draw && stored.draw.date >= d.date);
+  if (!(stored && stored.draw)) return true;
+  if (stored.draw.date !== d.date) return stored.draw.date < d.date;
+  const order = SCHED[id].sessions || [];
+  return d.session ? order.indexOf(stored.draw.session) < order.indexOf(d.session) : false;
 }
 const key = (id) => `g:${id}`;
 export async function loadAll(store) {

@@ -10,5 +10,5 @@ export default async () => {
   const due = Object.keys(READERS).filter((id) => pendingFor(id, games[id], now) && now - ((games[id] && games[id].checkedAt) || 0) > 50 * 1000);
   if (due.length) await refresh(store, due);
 };
-// UTC hours that cover 1:35 PM to 4:30 PM and 10:57 PM to 1:45 AM Eastern, in both standard and daylight time.
-export const config = { schedule: "* 2-6,17-21 * * *" };
+// UTC hours that cover 1:35 PM to 4:30 PM, 7:57 PM to 10:30 PM (Play 5 Night) and 10:57 PM to 1:45 AM Eastern, in standard and daylight time.
+export const config = { schedule: "* 0-6,17-21 * * *" };
