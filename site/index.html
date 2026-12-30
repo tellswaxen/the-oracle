@@ -738,7 +738,7 @@ async function pushOn(){PUSH.busy=true;PUSH.msg='';renderView();
   PUSH.on=true;await pushSync();PUSH.msg='Alerts are on for this phone.'}catch(e){PUSH.msg=e.message||'Could not turn on alerts.'}
  PUSH.busy=false;renderView()}
 async function pushOff(){try{const r=await navigator.serviceWorker.getRegistration();const s=r&&await r.pushManager.getSubscription();if(s){await fetch('/api/push',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'remove',endpoint:s.endpoint})}).catch(()=>{});await s.unsubscribe()}}catch(e){}PUSH.on=false;PUSH.msg='Alerts are off for this phone.';renderView()}
-async function pushTest(){try{const r=await navigator.serviceWorker.getRegistration();const s=r&&await r.pushManager.getSubscription();if(!s)throw 0;const x=await fetch('/api/push',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'test',endpoint:s.endpoint})});PUSH.msg=x.ok?'Test sent. It should show in a few seconds.':'The test didn\'t send. Try turning alerts off and on.'}catch(e){PUSH.msg='Turn alerts on first.'}renderView()}
+async function pushTest(kind){try{const r=await navigator.serviceWorker.getRegistration();const s=r&&await r.pushManager.getSubscription();if(!s)throw 0;PUSH.msg='Sending…';renderView();const x=await fetch('/api/push',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'test',kind:kind||'basic',endpoint:s.endpoint})});let j={};try{j=await x.json()}catch(e){}PUSH.msg=x.ok?'Test sent. It should show in a few seconds.':(j.error||'The test didn\'t send. Try turning alerts off and on.')}catch(e){PUSH.msg='Turn alerts on first, from the Home Screen icon.'}renderView()}
 function alertsHtml(){if(HASC)return '<h2>Alerts</h2><p class="note">Alerts work on the website version of The Oracle.</p>';
  if(!PUSH.checked){pushState().then(renderView)}
  const home=standalone();
@@ -748,6 +748,8 @@ function alertsHtml(){if(HASC)return '<h2>Alerts</h2><p class="note">Alerts work
  <label class="f" style="display:flex;gap:10px;align-items:center;color:var(--ink)"><input type="checkbox" id="alRem" ${S.settings.alRem===false?'':'checked'} style="min-height:0;width:22px;height:22px">Sales closing soon, when I haven't scanned a ticket</label>
  <label class="f" style="display:flex;gap:10px;align-items:center;color:var(--ink)"><input type="checkbox" id="alWin" ${S.settings.alWin===false?'':'checked'} style="min-height:0;width:22px;height:22px">When a scanned ticket wins</label>
  <p class="msg" id="pushMsg">${esc(PUSH.msg||'')}</p>
+ <h3 style="font-size:17px;margin:14px 0 6px">Preview each alert</h3><p class="note" style="margin-top:0">${PUSH.on?'Each button sends a test to this phone, marked TEST. Wait a few seconds between tests.':'Turn alerts on above first. On iPhone that only works from the Home Screen icon.'}</p>
+ <div class="row">${[['cutoff','Sales closing'],['won','You won ($100+)'],['t1k','Better than Nothing'],['t10k','Big Win, Getting Closer'],['t500k','New House Who Dis?'],['t1m','Oh So We Rich-Rich Now'],['jackpot','Jackpot (6 alerts)']].map(([k,l])=>`<button class="btn sm" type="button" data-act="pushtest" data-kind="${k}" ${PUSH.on?'':'disabled'}>${esc(l)}</button>`).join('')}</div>
  <p class="note">To do this while the app is closed, turning on alerts keeps your recent scanned tickets' numbers, your upcoming sales cutoffs and this phone's alert address on this site's server. Nick, who runs the site, could see them there. Turning alerts off removes them.</p>`;
  const rem=alertReminders();if(PUSH.on&&S.settings.alRem!==false)h+=`<p class="note">${rem.length?'Next reminders: '+rem.slice(0,4).map(r=>`${esc(r.name)} ${esc(dLabel(r.draw))}, cutoff ${esc(r.cutText)}`).join('; '):'No reminders due: every game with saved picks has a scanned ticket, or you have no recent picks.'}</p>`;
  return h}
@@ -1027,7 +1029,7 @@ function renderMore(){const g=g0();const sts=Object.keys(g.ses[0].cut);const de=
  <label class="f">Or paste backup text<input id="bkText" placeholder="Paste here, then tap Restore"></label>
  <div class="row"><button class="btn" type="button" data-act="bkrestore">Restore</button></div><p class="msg" id="bkMsg"></p></details>
  ${HASC?'':(SB.on?'':npOwnerHtml())+sbSetupHtml()}
- <p class="note" style="margin-top:16px">${HASC?'Picks save to your Claude account, so they follow you to any device.':'Draws for Powerball, Double Play, Mega Millions and Millionaire for Life come from New York State open data (data.ny.gov). Jackpots, the latest draw and who won are read from the official lottery sites (Powerball, Mega Millions, NJ Lottery and PA Lottery) every minute right after a drawing until results are posted, and every 15 minutes otherwise. <a href="live.html">Live data check</a>. Build Dec 30, 2:05 PM.'} This app only keeps track of picks. It doesn't buy tickets.</p>`}
+ <p class="note" style="margin-top:16px">${HASC?'Picks save to your Claude account, so they follow you to any device.':'Draws for Powerball, Double Play, Mega Millions and Millionaire for Life come from New York State open data (data.ny.gov). Jackpots, the latest draw and who won are read from the official lottery sites (Powerball, Mega Millions, NJ Lottery and PA Lottery) every minute right after a drawing until results are posted, and every 15 minutes otherwise. <a href="live.html">Live data check</a>. Build Dec 30, 2:10 PM.'} This app only keeps track of picks. It doesn't buy tickets.</p>`}
 
 // ---------- storage (Claude db, private to you) ----------
 let DB=null,UID=null,ready=false;
@@ -1124,7 +1126,7 @@ document.addEventListener('click',async e=>{const t=e.target.closest('button,[da
  if(act==='pushon'){pushOn();return}
  if(act==='tipoff'){S.settings.tipOff=S.settings.tipOff||{};S.settings.tipOff[t.dataset.date]=1;try{writeSettings()}catch(e){}persist();renderTip();return}
  if(act==='pushoff'){pushOff();return}
- if(act==='pushtest'){pushTest();return}
+ if(act==='pushtest'){pushTest(t.dataset.kind||'basic');return}
  if(act==='budgetsave'){const v=parseFloat(String(($('budgetIn')||{}).value||'').replace(/[$,\s]/g,''));S.settings.budget=Number.isFinite(v)&&v>0?Math.round(v*100)/100:0;try{writeSettings()}catch(e){}persist();renderView();return}
  if(act==='jpedit'){UI.jpEdit=UI.jpEdit===g.id?null:g.id;renderHero();const i=$('jpIn');if(i)i.focus();return}
  if(act==='jpsave'){const v=($('jpIn')||{}).value||'';const gd=gameData(g.id);gd.jackpot=v.trim().slice(0,40)||null;gd.cash=null;gd.jpManualAt=Date.now();UI.jpEdit=null;writeGame(g.id);render();return}

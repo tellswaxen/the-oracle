@@ -52,8 +52,24 @@ export default async (req) => {
     if (!dev) return json({ error: "This phone isn't signed up for alerts." }, 404);
     const k = await vapid(store);
     webpush.setVapidDetails("https://lottery-picks-nick.netlify.app", k.publicKey, k.privateKey);
+    if (Date.now() - (dev.lastTest || 0) < 8000) return json({ error: "Wait a few seconds between tests." }, 429);
+    await store.setJSON(id, { ...dev, lastTest: Date.now() });
+    const kinds = {
+      basic: [{ title: "The Oracle", body: "Alerts are working on this phone." }],
+      won: [{ title: "TEST You won: $250", body: "Test only. $250 won on today's draws so far (Powerball $250)." }],
+      t1k: [{ title: "TEST Better than Nothing: $1,500", body: "Test only. $1,500 won on today's draws so far." }],
+      t10k: [{ title: "TEST Big Win, Getting Closer: $50,000", body: "Test only. $50,000 won on today's draws so far." }],
+      t500k: [{ title: "TEST New House Who Dis?: $500,000", body: "Test only. $500,000 won on today's draws so far." }],
+      t1m: [{ title: "TEST Oh So We Rich-Rich Now: $1 million", body: "Test only. $1 million won on today's draws so far." }],
+      jackpot: Array.from({ length: 6 }, (_, i) => ({ title: i ? `TEST JACKPOT ${i + 1} of 6` : "TEST JACKPOT! Oh So We Rich-Rich Now", body: "Test only. This is what a jackpot win sends: six alerts in a row.", urgent: true, tag: `test-jp-${i}` })),
+      cutoff: [{ title: "TEST Powerball sales close in about an hour", body: "Test only. Cutoff 9:59 PM ET in NJ. You have picks saved but no ticket scanned for tonight." }],
+    };
+    const list = kinds[body.kind] || kinds.basic;
     try {
-      await webpush.sendNotification(dev.sub, JSON.stringify({ title: "The Oracle", body: "Alerts are working on this phone.", tag: "test", url: "/" }), { TTL: 300 });
+      for (let i = 0; i < list.length; i++) {
+        if (i) await new Promise((r) => setTimeout(r, 1000));
+        await webpush.sendNotification(dev.sub, JSON.stringify({ tag: `test-${body.kind || "basic"}`, url: "/", ...list[i] }), { TTL: 300, urgency: "high" });
+      }
       return json({ ok: true });
     } catch (e) {
       if (e.statusCode === 404 || e.statusCode === 410) await store.delete(id);
