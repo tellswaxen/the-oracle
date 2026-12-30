@@ -680,18 +680,21 @@ function renderView(){const el=$('sView');if(!el)return;const v=S.tab;
 function tixHtml(){const ps=purchased();
  if(!ps.length)return `<h2>My scanned tickets</h2><p class="empty">No scanned tickets yet. Open a game, scan a ticket screenshot, and it shows up here with what it won.</p>`;
  const bday=p=>p.bought||p.drawDate||'';const byDay={};ps.forEach(p=>{(byDay[bday(p)]=byDay[bday(p)]||[]).push(p)});
- let h=`<h2>My scanned tickets</h2><p class="note" style="margin-top:0">By the date you bought them, then game and state. Under each ball: drawn minus picked. Prizes are base prizes before tax; check big wins with the lottery.${ps.some(p=>!p.bought)?' Tickets scanned before purchase dates were recorded are listed under their draw date.':''}</p>`;
+ let h=`<h2>My scanned tickets</h2><p class="note" style="margin-top:0">By the date you bought them, then draw date, game and state. Under each ball: drawn minus picked. Prizes are base prizes before tax; check big wins with the lottery.${ps.some(p=>!p.bought)?' Tickets scanned before purchase dates were recorded are listed under their draw date.':''}</p>`;
  for(const day of Object.keys(byDay).sort().reverse()){const list=byDay[day];
   h+=`<h3 style="font-size:19px;margin:18px 0 6px">${day?'Bought '+esc(dLabel(day)):'Purchase date unknown'}${list.some(p=>!p.bought)?' <span class="note">(draw date)</span>':''}</h3>`;
-  for(const g of G){const gl=list.filter(p=>p.game===g.id);if(!gl.length)continue;
+  const draws_=[...new Set(list.map(p=>p.drawDate||''))].sort().reverse();
+  for(const dd of draws_){const dl=list.filter(p=>(p.drawDate||'')===dd);
+  h+=`<p style="margin:10px 0 4px;font-weight:600">Draw ${dd?esc(dLabel(dd)):'date unknown'}</p>`;
+  for(const g of G){const gl=dl.filter(p=>p.game===g.id);if(!gl.length)continue;
    const bySt={};gl.forEach(p=>{const st=p.state||stateOf(g);(bySt[st]=bySt[st]||[]).push(p)});
    for(const[st,arr]of Object.entries(bySt)){h+=`<div class="pick"><div style="font-weight:600;margin-bottom:6px">${esc(g.name)} · ${esc(st)}</div>`;
     for(const p of arr.sort((a,b)=>String(a.drawDate).localeCompare(String(b.drawDate)))){const res=ticketResults(p);const main=res[0];const c=main.d?compare(g,p,main.d):null;
      const cells=p.main.map((v,i)=>{const x=c&&c.cells[i];return `<div class="pc${g.kind==='teams'?' t':''}"><span class="b${g.kind==='teams'?' t':''}${x&&(x.hit||(g.kind!=='digits'&&x.inSet))?' h':''}">${inner(g,v)}</span><span class="df ${x?dfCls(x.diff):''}">${x?(x.hit?'hit':sgn(x.diff)):''}</span></div>`}).join('')+(g.bonus&&p.bonus!=null?`<div class="pc"><span class="b bo${c&&c.bonus&&c.bonus.hit?' h':''}">${esc(p.bonus)}</span><span class="df">${c&&c.bonus?(c.bonus.hit?'hit':sgn(c.bonus.diff)):''}</span></div>`:'');
      const lines=res.map(o=>{const nm=o.gid==='pbdp'?'Double Play: ':(res.length>1?'Powerball: ':'');if(!o.d)return `${nm}draw not loaded yet`;if(!o.r)return `${nm}${c?c.hits:'?'} matched`;
       return `${nm}${esc(o.r.tier)}, <b>${esc(o.r.text)}</b>${o.r.note?` <span class="note">${esc(o.r.note)}</span>`:''}`});
-     h+=`<div class="pm" style="margin-top:8px">${p.boughtTime?'Bought at '+esc(fmtTime(p.boughtTime))+' · ':''}Draw ${p.drawDate?esc(dLabel(p.drawDate)):'date unknown'}${p.session?' '+esc(p.session):''}${p.drawDate&&jackpotReset(g.id,p.drawDate)?' · <b>jackpot won this draw, so it reset</b>':''}</div><div class="pr">${cells}</div><div class="pm">${lines.join('<br>')}${p.mult?'<br>Multiplier add-on':''}${typeof p.cost==='number'?` · cost ${P_().money(p.cost)}`:''}</div>`}
-    h+='</div>'}}}
+     h+=`<div class="pm" style="margin-top:8px">${[p.boughtTime?'Bought at '+esc(fmtTime(p.boughtTime)):'',p.session?esc(p.session)+' draw':'',p.drawDate&&jackpotReset(g.id,p.drawDate)?'<b>jackpot won this draw, so it reset</b>':''].filter(Boolean).join(' · ')}</div><div class="pr">${cells}</div><div class="pm">${lines.join('<br>')}${p.mult?'<br>Multiplier add-on':''}${typeof p.cost==='number'?` · cost ${P_().money(p.cost)}`:''}</div>`}
+    h+='</div>'}}}}
  return h}
 function spendHtml(){const ps=purchased();const now=etWall();const ym=iso=>String(iso||'').slice(0,7);const thisM=isoDay(now).slice(0,7);
  const lastM=(()=>{const d=new Date(now);d.setUTCDate(1);d.setUTCMonth(d.getUTCMonth()-1);return isoDay(d.getTime()).slice(0,7)})();
@@ -1024,7 +1027,7 @@ function renderMore(){const g=g0();const sts=Object.keys(g.ses[0].cut);const de=
  <label class="f">Or paste backup text<input id="bkText" placeholder="Paste here, then tap Restore"></label>
  <div class="row"><button class="btn" type="button" data-act="bkrestore">Restore</button></div><p class="msg" id="bkMsg"></p></details>
  ${HASC?'':(SB.on?'':npOwnerHtml())+sbSetupHtml()}
- <p class="note" style="margin-top:16px">${HASC?'Picks save to your Claude account, so they follow you to any device.':'Draws for Powerball, Double Play, Mega Millions and Millionaire for Life come from New York State open data (data.ny.gov). Jackpots, the latest draw and who won are read from the official lottery sites (Powerball, Mega Millions, NJ Lottery and PA Lottery) every minute right after a drawing until results are posted, and every 15 minutes otherwise. <a href="live.html">Live data check</a>. Build Dec 30, 2:00 PM.'} This app only keeps track of picks. It doesn't buy tickets.</p>`}
+ <p class="note" style="margin-top:16px">${HASC?'Picks save to your Claude account, so they follow you to any device.':'Draws for Powerball, Double Play, Mega Millions and Millionaire for Life come from New York State open data (data.ny.gov). Jackpots, the latest draw and who won are read from the official lottery sites (Powerball, Mega Millions, NJ Lottery and PA Lottery) every minute right after a drawing until results are posted, and every 15 minutes otherwise. <a href="live.html">Live data check</a>. Build Dec 30, 2:05 PM.'} This app only keeps track of picks. It doesn't buy tickets.</p>`}
 
 // ---------- storage (Claude db, private to you) ----------
 let DB=null,UID=null,ready=false;
