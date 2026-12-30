@@ -35,8 +35,9 @@ export default async () => {
         }
       }
     }
-    // Wins: check each scanned ticket against the stored latest draw for its game (and Double Play for Powerball tickets that have it)
-    const wins = {};
+    // Wins: check each scanned ticket against the stored latest draw for its game (and Double Play for Powerball tickets that have it).
+    // Alerts go by each draw date's running total across games; totals under $100 get no alert.
+    const days = {};
     for (const t of dev.tickets || []) {
       const plays = [t.game]; if (t.game === "pb" && t.dp) plays.push("pbdp");
       for (const gid of plays) {
@@ -46,23 +47,35 @@ export default async () => {
         if (sent[id]) continue;
         sent[id] = now;
         const r = P.prizeFor(gid, t, d);
-        if (r && r.won) (wins[`${gid}:${t.draw}`] = wins[`${gid}:${t.draw}`] || []).push(r);
+        if (!r || !r.won) continue;
+        const day = (sent[`day:${t.draw}`] && typeof sent[`day:${t.draw}`] === "object") ? sent[`day:${t.draw}`] : { at: now, total: 0, items: [] };
+        const big = r.amount == null;
+        day.items.push({ g: gid, a: r.amount || 0, big, jp: !!r.jackpot, text: big ? (r.jackpot ? `the jackpot${g.drawJackpot ? ` (advertised ${g.drawJackpot})` : ""}` : r.text) : P.money(r.amount) });
+        day.total += r.amount || 0;
+        day.at = now;
+        sent[`day:${t.draw}`] = day;
+        days[t.draw] = day;
       }
     }
-    for (const [k2, list] of Object.entries(wins)) {
-      const [gid, date] = k2.split(":");
-      const total = list.reduce((a, r) => a + (r.amount || 0), 0);
-      const big = list.find((r) => r.amount == null);
-      const amount = big ? big.text : P.money(total);
-      out.push({ title: `You won on ${NAME[gid]}${big ? "!" : ""}`, body: `${amount} on the ${dLabel(date)} draw${list.length > 1 ? ` across ${list.length} plays` : ` (${list[0].tier})`}. Check the ticket with the lottery before you throw it away.`, tag: `win-${gid}-${date}`, url: "/" });
+    for (const [date, day] of Object.entries(days)) {
+      const jp = day.items.some((x) => x.jp), top = day.items.some((x) => x.big && !x.jp);
+      if (!jp && !top && day.total < 100) continue;
+      const level = jp ? "JACKPOT! Oh So We Rich-Rich Now" : top || day.total >= 1e6 ? "Oh So We Rich-Rich Now" : day.total >= 5e5 ? "New House Who Dis?" : day.total >= 1e4 ? "Big Win, Getting Closer" : day.total >= 1000 ? "Better than Nothing" : "You won";
+      const parts = day.items.map((x) => `${NAME[x.g]} ${x.text}`).join(", ");
+      const amount = jp || top ? day.items.filter((x) => x.big).map((x) => x.text).join(" and ") + (day.total ? ` plus ${P.money(day.total)}` : "") : P.money(day.total);
+      const msg = { title: `${level}: ${amount}`, body: `${amount} won on the ${dLabel(date)} draws so far (${parts}). Prizes are before tax. Check the ticket with the lottery before you throw it away.`, tag: `win-${date}-${day.items.length}`, url: "/", urgent: jp };
+      out.push(msg);
+      // A web alert can't run for 3 minutes or use the emergency tone, so a jackpot sends a burst of separate alerts, each with its own sound.
+      if (jp) for (let i = 1; i <= 5; i++) out.push({ ...msg, title: `JACKPOT ${i + 1} of 6: ${amount}`, tag: `jp-${date}-${i}`, delay: i * 4000 });
     }
     let gone = false;
-    for (const msg of out.slice(0, 6)) {
-      try { await webpush.sendNotification(dev.sub, JSON.stringify(msg), { TTL: 3600 }); }
+    for (const msg of out.slice(0, 12)) {
+      if (msg.delay) await new Promise((r) => setTimeout(r, 4000));
+      try { await webpush.sendNotification(dev.sub, JSON.stringify(msg), { TTL: 3600, urgency: msg.urgent || msg.delay ? "high" : "normal" }); }
       catch (e) { if (e.statusCode === 404 || e.statusCode === 410) { gone = true; break; } }
     }
     // Keep the sent list small: drop marks older than 10 days.
-    for (const [id, at] of Object.entries(sent)) if (now - at > 10 * 864e5) delete sent[id];
+    for (const [id, at] of Object.entries(sent)) if (now - (typeof at === "object" ? at.at : at) > 10 * 864e5) delete sent[id];
     if (gone) await store.delete(key);
     else if (out.length || Object.keys(sent).length !== Object.keys(dev.sent || {}).length) await store.setJSON(key, { ...dev, sent });
   }

@@ -474,6 +474,8 @@ export async function refresh(store, ids) {
       for (const k of ["jackpot", "cash", "draw", "winners", "video"]) if (g[k] == null && o[k] != null) { g[k] = o[k]; g.stale = true; }
       if (g.status === "error" && g.jackpot) g.status = "stale";
     }
+    if (o && g.draw && o.draw && g.draw.date !== o.draw.date && o.jackpot) g.drawJackpot = o.jackpot;
+    else if (o && o.drawJackpot && g.draw && o.draw && g.draw.date === o.draw.date) g.drawJackpot = o.drawJackpot;
     g.readAt = g.stale && o ? o.readAt || now : now;
     g.checkedAt = now;
     await store.setJSON(key(id), g);

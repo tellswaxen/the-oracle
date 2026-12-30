@@ -10,6 +10,9 @@ self.addEventListener("push", (e) => {
     icon: "icon.png",
     badge: "icon.png",
     tag: d.tag ? String(d.tag).slice(0, 60) : undefined,
+    renotify: !!d.tag,
+    requireInteraction: !!d.urgent,
+    vibrate: d.urgent ? [1000, 300, 1000, 300, 1000, 300, 1000, 300, 1000] : undefined,
     data: { url: typeof d.url === "string" && d.url.startsWith("/") ? d.url : "/" },
   }));
 });
