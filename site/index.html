@@ -664,7 +664,7 @@ function renderLast(){const el=$('sLast');if(!el)return;if(HASC){el.innerHTML=''
  ${nw.length?`<p class="note" style="margin:6px 0 2px"><b>From news, unconfirmed:</b></p><ul class="note" style="margin:0;padding-left:18px">${nw.map(x=>`<li><a href="${esc(x.link)}" target="_blank" rel="noopener">${esc(String(x.title).slice(0,200))}</a>${x.source?' ('+esc(String(x.source).slice(0,80))+')':''}</li>`).join('')}</ul>`:''}
  ${src.length?`<p class="note">Official source: ${src.map(u=>`<a href="${esc(u)}" target="_blank" rel="noopener">${esc(hostOf(u))}</a>`).join(' ')}</p>`:''}`}
 // ---------- Extra views: All tickets, Spend vs won, Alerts (website); tabs that sit after the game tabs ----------
-const VIEWS=[{id:'_tix',name:'My scanned tickets'},{id:'_spend',name:'Spend vs won'},{id:'_alerts',name:'Alerts'}];
+const VIEWS=[{id:'_tix',name:'My scanned tickets'},{id:'_spend',name:'Spend vs won'},{id:'_cross',name:'Cross-game check'},{id:'_alerts',name:'Alerts'}];
 const isView=id=>VIEWS.some(v=>v.id===id);
 const P_=()=>window.LP_PRIZES;
 function drawFor(gid,date){const g=GM[gid];if(!g)return null;const d=draws(g).find(x=>x.date===date);if(!d)return null;const gd=gameData(gid);const pz=(gd.prizes||{})[date];return Object.assign({},d,pz?{prizes:pz.prizes,bullseye:pz.bullseye}:{})}
@@ -676,7 +676,7 @@ function ticketResults(p){const out=[];const add=(gid)=>{const g=GM[gid];const d
 function ticketCost(p){if(typeof p.cost==='number'&&p.cost>=0)return p.cost;return P_()?P_().playCost(p.game,p):0}
 function purchased(){return Object.values(S.picks).filter(p=>p.purchased&&GM[p.game])}
 function renderView(){const el=$('sView');if(!el)return;const v=S.tab;
- if(v==='_tix')el.innerHTML=tixHtml();else if(v==='_spend')el.innerHTML=spendHtml();else if(v==='_alerts')el.innerHTML=alertsHtml();else el.innerHTML=''}
+ if(v==='_tix')el.innerHTML=tixHtml();else if(v==='_spend')el.innerHTML=spendHtml();else if(v==='_cross')el.innerHTML=crossHtml();else if(v==='_alerts')el.innerHTML=alertsHtml();else el.innerHTML=''}
 function tixHtml(){const ps=purchased();
  if(!ps.length)return `<h2>My scanned tickets</h2><p class="empty">No scanned tickets yet. Open a game, scan a ticket screenshot, and it shows up here with what it won.</p>`;
  const bday=p=>p.bought||p.drawDate||'';const byDay={};ps.forEach(p=>{(byDay[bday(p)]=byDay[bday(p)]||[]).push(p)});
@@ -745,10 +745,46 @@ function mbHtml(ps){const all=mbTrack(ps);const head=`<h3 style="font-size:18px;
   const avg=late.length?(late.reduce((s,e)=>s+e.days,0)/late.length).toFixed(1):null;
   h+=`<div class="pick" style="margin:10px 0"><div style="font-weight:700;margin-bottom:4px">${esc(g.name)} · ${esc(g.bonus.name)}</div>`;
   h+=`<ul class="note" style="margin:4px 0;padding-left:18px"><li>Came up: ${hits.length} of ${list.length}. On the predicted draw: ${on}. Later: ${late.length}${avg?`, ${avg} days later on average`:''}</li><li>Came up 6 to 10 days after the prediction: ${w610}</li><li>Still waiting: ${pend.length}</li></ul>`;
-  if(pend.length)h+=`<p style="margin:10px 0 4px;font-weight:600">Not drawn yet</p><div class="draws">${pend.map(e=>`<div class="dr" style="cursor:default"><div class="balls"><span class="b bo">${esc(e.b)}</span></div><span style="flex:1 1 180px">Predicted for ${esc(dLabel(e.pred))}<br><span class="note">${esc(src(e))}</span></span><span class="note">${e.unchecked?'Draws from that date aren\u2019t stored, so this can\u2019t be checked':e.future?'Its draw hasn\u2019t happened yet':`Not drawn in ${ago(e.waitDraws,'draw')}, ${ago(e.waitDays,'day')} so far`}</span></div>`).join('')}</div>`;
+  if(pend.length)h+=`<p style="margin:10px 0 4px;font-weight:600">Not drawn yet</p><div class="draws">${pend.map(e=>`<div class="dr" style="cursor:default"><div class="balls"><span class="b bo">${esc(e.b)}</span></div><span style="flex:1 1 180px">Predicted for ${esc(dLabel(e.pred))}<br><span class="note">${esc(src(e))}</span></span><span class="note">${e.unchecked?'Draws from that date aren\u2019t loaded yet. Tap Update all at the top.':e.future?'Its draw hasn\u2019t happened yet':`Not drawn in ${ago(e.waitDraws,'draw')}, ${ago(e.waitDays,'day')} so far`}</span></div>`).join('')}</div>`;
   if(hits.length)h+=`<p style="margin:10px 0 4px;font-weight:600">Came up</p><div class="draws">${hits.map(e=>`<div class="dr" style="cursor:default"><div class="balls"><span class="b bo h">${esc(e.b)}</span></div><span style="flex:1 1 180px">Drawn ${esc(dLabel(e.hit.date))}${e.hit.session?' '+esc(e.hit.session):''}<br><span class="note">Predicted for ${esc(dLabel(e.pred))} · ${esc(src(e))}</span></span><span style="font-weight:700">${e.days===0?'On the predicted draw':`${ago(e.days,'day')} later, ${ago(e.drawsAfter,'draw')} later`}</span></div>`).join('')}</div>`;
   h+='</div>'}
- return h+`<p class="note">A Money Ball counts as came up the first time that game draws it on or after the predicted draw date. Only the last 120 draws of each game are kept, so very old predictions may show as can't be checked.</p>`}
+ return h+`<p class="note">A Money Ball counts as came up the first time that game draws it on or after the predicted draw date. If a game's draws haven't loaded on this phone yet, tap Update all at the top. Only the last 120 draws of each game are kept.</p>`}
+// ---------- Cross-game check: do purchased lines for one game match a similar game's draws? ----------
+// Each game's own data stays separate; this view compares them on purpose, one pair of games at a time.
+const XG=['mm','pb','la','m4l'];
+const XPAIRS=(()=>{const a=[];for(let i=0;i<XG.length;i++)for(let j=i+1;j<XG.length;j++)a.push(XG[i]+'|'+XG[j]);return a})();
+function xWin(g,pred,W){return draws(g).filter(d=>d.bonus!=null&&Array.isArray(d.main)&&d.main.length===5&&d.date>=pred&&dayDiff(d.date,pred)<=W).slice().reverse()}
+function xMatch(line,bonus,d){const set=new Set(d.main.map(Number));return{hits:line.filter(v=>set.has(Number(v))).length,b:bonus!=null&&Number(bonus)===Number(d.bonus)}}
+function xSide(A,B,W){const lines=purchased().filter(p=>p.game===A.id&&Array.isArray(p.main)&&p.main.length===5);
+ const pred=p=>p.drawDate||p.bought||'';const NB=B.max-B.min+1,RB=B.bonus.max-B.bonus.min+1,NA=A.max-A.min+1,RA=A.bonus.max-A.bonus.min+1;
+ const st={n:0,ownD:0,ownH:0,ownE:0,ownB:0,ownBE:0,othD:0,othH:0,othE:0,othV:0,othB:0,othBE:0,better:0,rows:[],skipped:0};
+ for(const p of lines){const pd=pred(p);if(!/^\d{4}-\d{2}-\d{2}$/.test(pd)){st.skipped++;continue}
+  const own=xWin(A,pd,W),oth=xWin(B,pd,W);if(!own.length||!oth.length){st.skipped++;continue}
+  const main=p.main.map(Number);const kIn=main.filter(v=>v>=B.min&&v<=B.max).length;const bIn=p.bonus!=null&&Number(p.bonus)>=B.bonus.min&&Number(p.bonus)<=B.bonus.max;
+  st.n++;let ownBest=null,othBest=null;
+  own.forEach(d=>{const m=xMatch(main,p.bonus,d);st.ownD++;st.ownH+=m.hits;st.ownE+=5*5/NA;if(m.b)st.ownB++;st.ownBE+=1/RA;if(!ownBest||m.hits*2+(m.b?1:0)>ownBest.hits*2+(ownBest.b?1:0))ownBest=Object.assign({d},m)});
+  oth.forEach(d=>{const m=xMatch(main,p.bonus,d);const q=kIn/NB;st.othD++;st.othH+=m.hits;st.othE+=5*q;st.othV+=5*q*(1-q)*(NB-5)/(NB-1);if(m.b)st.othB++;if(bIn)st.othBE+=1/RB;if(!othBest||m.hits*2+(m.b?1:0)>othBest.hits*2+(othBest.b?1:0))othBest=Object.assign({d},m)});
+  const sc=o=>o.hits*2+(o.b?1:0);if(sc(othBest)>sc(ownBest))st.better++;
+  if(othBest.hits>=2||othBest.b||sc(othBest)>sc(ownBest))st.rows.push({p,pd,ownBest,othBest,kIn,bIn})}
+ st.rows.sort((a,b)=>(b.othBest.hits*2+(b.othBest.b?1:0))-(a.othBest.hits*2+(a.othBest.b?1:0))||b.pd.localeCompare(a.pd));
+ return st}
+function xSideHtml(A,B,st,W){const nm=g=>esc(g.name);const f=(a,b)=>b?(a/b).toFixed(2):'0';
+ const head=`<div class="pick" style="margin:10px 0"><div style="font-weight:700;margin-bottom:4px">Your ${nm(A)} lines, checked against ${nm(B)} draws</div>`;
+ if(!st.n)return head+`<p class="empty">No ${nm(A)} tickets with draws loaded for both games yet.${st.skipped?' Tap Update all at the top if draws are missing.':''}</p></div>`;
+ const z=st.othV>0?(st.othH-st.othE)/Math.sqrt(st.othV):0;const lbl=st.othD<20?'too few draws to tell':z>1.96?'more than luck would give':z<-1.96?'fewer than luck would give':'in line with luck';
+ let h=head+`<ul class="note" style="margin:4px 0;padding-left:18px"><li>${st.n} line${st.n>1?'s':''} checked, each against every draw of both games from its draw date through ${W} days after</li><li>In ${nm(A)} (the game you bought for): ${f(st.ownH,st.ownD)} numbers matched per draw, where luck alone gives about ${f(st.ownE,st.ownD)}. ${esc(A.bonus.name)} hit ${st.ownB} of ${st.ownD} draws</li><li>In ${nm(B)}: ${f(st.othH,st.othD)} numbers matched per draw, where luck alone gives about ${f(st.othE,st.othD)} <span class="tag">${lbl}</span>. Your ${esc(A.bonus.name)} matched the ${esc(B.bonus.name)} ${st.othB} time${st.othB===1?'':'s'} in ${st.othD} draws, where luck gives about ${st.othBE.toFixed(1)}</li><li>Lines that did better in ${nm(B)} than in ${nm(A)}: ${st.better} of ${st.n}</li></ul>`;
+ if(st.rows.length){h+=`<p style="margin:10px 0 4px;font-weight:600">Lines that hit ${nm(B)} (2 or more numbers, the bonus ball, or better than in ${nm(A)})</p><div class="draws">${st.rows.slice(0,30).map(r=>{const o=r.othBest,w=r.ownBest;const dd=dayDiff(o.d.date,r.pd);
+  return `<div class="dr" style="cursor:default"><span class="d">${esc(dLabel(r.pd))}</span>${ballsHtml(A,r.p.main,r.p.bonus)}<span style="flex:1 1 200px"><b>${nm(B)}: ${o.hits} of 5${o.b?' + '+esc(B.bonus.name):''}</b> on ${esc(dLabel(o.d.date))}${dd===0?', same day':', '+dd+' day'+(dd===1?'':'s')+' after'}<br><span class="note">${nm(A)} best: ${w.hits} of 5${w.b?' + '+esc(A.bonus.name):''} on ${esc(dLabel(w.d.date))}${r.kIn<5?` · ${5-r.kIn} of your numbers can't be drawn in ${nm(B)}`:''}</span></span></div>`}).join('')}</div>${st.rows.length>30?`<p class="note">Showing the top 30 of ${st.rows.length}.</p>`:''}`}
+ else h+=`<p class="empty">None of your ${nm(A)} lines matched 2 or more ${nm(B)} numbers or the bonus ball.</p>`;
+ return h+'</div>'}
+function crossHtml(){const W=S.settings.lagDays!=null?Math.max(0,Math.min(60,Number(S.settings.lagDays)||0)):10;
+ const key=XPAIRS.includes(S.settings.crossPair)?S.settings.crossPair:'mm|pb';const[a,b]=key.split('|');const A=GM[a],B=GM[b];
+ let h=`<h2>Cross-game check</h2><p class="note" style="margin-top:0">Checks whether lines you bought for one game line up better with a similar game's draws, in case predictions are crossing between games. Only purchased tickets count. Each line is checked against both games' draws from its draw date through ${W} days after (your late-hit window). Each game's own stats elsewhere stay separate.</p>`;
+ h+=`<label class="f">Compare<select id="crossPair">${XPAIRS.map(k=>{const[x,y]=k.split('|');return `<option value="${k}" ${k===key?'selected':''}>${esc(GM[x].name)} and ${esc(GM[y].name)}</option>`}).join('')}</select></label>`;
+ const sa=xSide(A,B,W),sb=xSide(B,A,W);
+ h+=xSideHtml(A,B,sa,W)+xSideHtml(B,A,sb,W);
+ h+=`<p class="note">"Luck alone" is what a random line would match on average, so a line matching the other game well above that more than once is worth a look. Numbers outside a game's range can't be drawn there, and that's counted in the luck figure. Powerball Double Play is left out because Powerball tickets with Double Play already play it. If draws are missing, tap Update all at the top.</p>`;
+ return h}
 function budgetHtml(b){return `<label class="f" style="margin-top:14px">Monthly budget (optional)<input id="budgetIn" inputmode="decimal" placeholder="Like 40" value="${b>0?esc(b):''}"></label><div class="row"><button class="btn" type="button" data-act="budgetsave">Save budget</button></div>`}
 // ---------- Alerts: web push from the site's server ----------
 const PUSH={on:false,busy:false,msg:'',checked:false};
@@ -1214,6 +1250,7 @@ function readEd(g,ed,inDraw){const pre=inDraw?'ed-d'+g.id:'ed-'+g.id;
  if(!inDraw){const nm=$('ed-'+g.id+'-name');if(nm)ed.name=nm.value}}
 document.addEventListener('change',e=>{const t=e.target;const g=g0();
  if(t.id==='pmSel'){UI.pm=UI.pm||{};UI.pm[g.id]=t.value;renderPost();return}
+ if(t.id==='crossPair'){S.settings.crossPair=t.value;try{writeSettings()}catch(e){persist()}renderView();return}
  if(t.id==='npArch'){UI.npArch=UI.npArch||{};UI.npArch[g.id]=t.value;renderNick();return}
  if(t.id==='alRem'||t.id==='alWin'){S.settings[t.id]=!!t.checked;try{writeSettings()}catch(e){}persist();pushSync();renderView();return}
  if(t.id==='npAuto'){S.settings.npRemember=t.checked;if(!t.checked)UI.shareNext=false;try{writeSettings()}catch(e){persist()}return}
