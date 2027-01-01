@@ -255,10 +255,10 @@ function render(){const vw=isView(S.tab);const me=$('mainEl');if(me){if(vw)me.da
 let NP=null,NPLIVE=false,NPLOCK=false;const OWN=LS+'-owner';
 const npOwner=()=>SB.on?SB.owner:!!ownerKey();
 const ownerKey=()=>{try{return localStorage.getItem(OWN)||''}catch(e){return ''}};
-async function loadNick(){if(SB.on){NPLOCK=false;NPLIVE=false;if(sbReady()&&(SB.owner||SB.status==='approved')){const r=await SB.client.from('lp_nick_picks').select('data');NP={picks:r.error?[]:(r.data||[]).map(x=>x.data).filter(Boolean)};NPLIVE=SB.owner}else{NP={picks:[]};NPLOCK=true}renderNick();renderPicks();renderNew();return}
+async function loadNick(){if(SB.on){NPLOCK=false;NPLIVE=false;if(sbReady()&&(SB.owner||SB.status==='approved')){const r=await SB.client.from('lp_nick_picks').select('data');NP={picks:r.error?[]:(r.data||[]).map(x=>x.data).filter(Boolean)};NPLIVE=SB.owner}else{NP={picks:[]};NPLOCK=true}renderNick();renderPicks();renderNew();if(isView(S.tab))renderView();return}
  try{const r=await fetch('/api/nicks-picks',{cache:'no-store'});if(!r.ok)throw 0;const j=await r.json();if(!j||!Array.isArray(j.picks))throw 0;NP=j;NPLIVE=true}
  catch(e){NPLIVE=false;try{const r=await fetch('nicks-picks.json',{cache:'no-store'});const j=await r.json();NP=(j&&Array.isArray(j.picks))?j:{picks:[]}}catch(e2){NP={picks:[]}}}
- renderNick();renderPicks();renderMore();renderNew()}
+ renderNick();renderPicks();renderMore();renderNew();if(isView(S.tab))renderView()}
 async function npPost(body,key){if(SB.on){if(!SB.owner)throw new Error('Only Nick can share picks.');let r;if(body.action==='add'){const pk=Object.assign({},body.pick,{shared:Date.now()});r=await SB.client.from('lp_nick_picks').upsert({id:String(pk.id).slice(0,40),data:pk})}else if(body.action==='remove'){r=await SB.client.from('lp_nick_picks').delete().eq('id',String(body.id))}else return{ok:true};if(r.error)throw new Error(sbMsg(r.error));await loadNick();return NP}
  const k=key||ownerKey();if(!k)throw new Error('Enter your owner key first, under Oracle Picks owner key at the bottom.');
  let r;try{r=await fetch('/api/nicks-picks',{method:'POST',headers:{'content-type':'application/json','x-owner-key':k},body:JSON.stringify(body)})}catch(e){throw new Error('Could not reach the site. Check your connection.')}
@@ -704,12 +704,51 @@ function spendHtml(){const ps=purchased();const now=etWall();const ym=iso=>Strin
  const all=sum(ps),cm=sum(ps.filter(p=>ym(p.drawDate)===thisM)),lm=sum(ps.filter(p=>ym(p.drawDate)===lastM));
  const budget=Number(S.settings.budget)||0;
  let h=`<h2>Spend vs won</h2><p class="note" style="margin-top:0">From your scanned tickets. Cost is what the ticket shows, or the game's price with add-ons when the scan didn't read it. Winnings are base prizes before tax.</p>`;
- if(!ps.length)return h+'<p class="empty">Scan tickets to see this.</p>'+budgetHtml(budget);
+ if(!ps.length)return h+'<p class="empty">Scan tickets to see this.</p>'+mbHtml(ps)+budgetHtml(budget);
  if(budget>0)h+=`<p style="margin:6px 0"><b>This month:</b> ${m(cm.spent)} of your ${m(budget)} budget${cm.spent>budget?', over by '+m(cm.spent-budget):''}.</p><div style="height:10px;border-radius:6px;background:var(--line);overflow:hidden;margin:0 0 10px"><div style="height:100%;width:${Math.min(100,cm.spent/budget*100).toFixed(0)}%;background:${cm.spent>budget?'var(--err)':'var(--red)'}"></div></div>`;
  h+=`<table style="width:100%;border-collapse:collapse;font-size:15px"><tr><th style="text-align:left">When</th><th style="text-align:left">Spent</th><th style="text-align:left">Won</th><th style="text-align:left">Net</th></tr>${row('This month',cm)}${row('Last month',lm)}${row('All time',all)}</table>`;
  h+=`<h3 style="font-size:18px;margin:16px 0 6px">By game, all time</h3><table style="width:100%;border-collapse:collapse;font-size:15px"><tr><th style="text-align:left">Game</th><th style="text-align:left">Spent</th><th style="text-align:left">Won</th><th style="text-align:left">Net</th></tr>${G.map(g=>{const a=ps.filter(p=>p.game===g.id);return a.length?row(g.name,sum(a)):''}).join('')}</table>`;
  if(all.pend)h+=`<p class="note">${all.pend} ticket result${all.pend>1?'s are':' is'} waiting on a draw that isn't loaded yet.</p>`;
- return h+budgetHtml(budget)}
+ return h+winsHtml(ps)+mbHtml(ps)+budgetHtml(budget)}
+// ---------- Spend vs won: which tickets won, and when ----------
+function winsHtml(ps){const rows=[];
+ ps.forEach(p=>ticketResults(p).forEach(o=>{if(!o.d||!o.r)return;const loose=o.r.won===null&&o.r.text==='Prize not loaded';if(o.r.won!==true&&!loose)return;rows.push({p,o,loose})}));
+ const head=`<h3 style="font-size:18px;margin:16px 0 6px">Winning tickets</h3>`;
+ if(!rows.length)return head+'<p class="empty">No winning tickets yet among your scanned tickets with draws loaded.</p>';
+ rows.sort((a,b)=>String(b.o.d.date).localeCompare(String(a.o.d.date))||String(a.o.gid).localeCompare(String(b.o.gid)));
+ const m=P_().money;const tot=rows.reduce((s,x)=>s+(x.o.r.amount>0?x.o.r.amount:0),0);
+ const item=({p,o,loose})=>{const g=o.g;const c=compare(g,p,o.d);
+  const balls=`<div class="balls">${p.main.map((v,i)=>{const x=c.cells[i];return `<span class="b${g.kind==='teams'?' t':''}${x&&(x.hit||(g.kind!=='digits'&&x.inSet))?' h':''}">${inner(g,v)}</span>`}).join('')}${g.bonus&&p.bonus!=null?`<span class="b bo${c.bonus&&c.bonus.hit?' h':''}">${esc(p.bonus)}</span>`:''}</div>`;
+  return `<div class="dr" style="cursor:default"><span class="d">${esc(dLabel(o.d.date))}${o.d.session?'<br>'+esc(o.d.session):''}</span><span style="flex:1 1 180px"><b>${esc(g.name)}</b>${p.state?' · '+esc(p.state):''}<br><span class="note">${esc(o.r.tier)}${p.bought?' · bought '+esc(dLabel(p.bought)):''}</span></span>${balls}<span style="font-weight:700">${loose?'<span class="note">Prize not loaded, check njlottery.com</span>':esc(o.r.text)}</span>${o.r.note?`<span class="note" style="flex-basis:100%">${esc(o.r.note)}</span>`:''}</div>`};
+ return head+`<p class="note" style="margin:0 0 6px">${rows.length} winning play${rows.length>1?'s':''}, ${m(tot)} in base prizes. Newest draw first. Ringed balls are the ones that matched.</p><div class="draws">${rows.map(item).join('')}</div>`}
+// ---------- Money Ball tracker: predicted bonus balls that haven't come up yet, and how long the rest took ----------
+// Each game is tracked on its own draws only. Mega Millions and Powerball are never mixed.
+function mbTrack(ps){const E=new Map();const today=etDay(Date.now());
+ const add=(gid,src,pred,b)=>{const g=GM[gid];if(!g||!g.bonus||!/^\d{4}-\d{2}-\d{2}$/.test(pred||''))return;b=Number(b);if(!Number.isInteger(b)||b<g.bonus.min||b>g.bonus.max)return;
+  const k=gid+'|'+pred+'|'+b;const e=E.get(k)||{gid,pred,b,src:new Set(),n:0};e.src.add(src);e.n++;E.set(k,e)};
+ ps.forEach(p=>{if(p.bonus==null)return;const pred=p.drawDate||p.bought;add(p.game,'Ticket',pred,p.bonus);if(p.game==='pb'&&p.dp)add('pbdp','Ticket',pred,p.bonus)});
+ if(NP&&Array.isArray(NP.picks))G.filter(g=>g.bonus).forEach(g=>NP.picks.forEach(x=>{if(npOk(g,x)&&x.draw&&!npLate(g,x))add(g.id,'Oracle Pick',x.draw,x.bonus)}));
+ const out=[];for(const e of E.values()){const g=GM[e.gid];const asc=draws(g).filter(d=>d.bonus!=null).slice().reverse();
+  const oldest=asc.length?asc[0].date:null;const after=asc.filter(d=>d.date>=e.pred);
+  const hit=after.find(d=>Number(d.bonus)===e.b);
+  if(hit){out.push(Object.assign(e,{hit,days:dayDiff(hit.date,e.pred),drawsAfter:after.filter(d=>d.date>e.pred&&d.date<=hit.date).length}));continue}
+  out.push(Object.assign(e,{hit:null,future:e.pred>(asc.length?asc[asc.length-1].date:'')&&e.pred>=today,unchecked:!oldest||e.pred<oldest,waitDraws:after.filter(d=>d.date>=e.pred).length,waitDays:Math.max(0,dayDiff(today,e.pred))}))}
+ return out}
+function mbHtml(ps){const all=mbTrack(ps);const head=`<h3 style="font-size:18px;margin:18px 0 6px">Money Ball tracker</h3><p class="note" style="margin:0 0 6px">Every Money Ball you predicted, from your scanned tickets and Oracle Picks, checked against that game's own draws from the predicted draw date on. Each game is tracked on its own, so Mega Millions and Powerball are never mixed.</p>`;
+ if(!all.length)return head+'<p class="empty">No predicted Money Balls yet. Scan a ticket or share an Oracle Pick to start tracking.</p>';
+ const src=e=>[...e.src].join(' and ')+(e.n>1?` (${e.n} plays)`:'');const ago=(n,w)=>n+' '+w+(n===1?'':'s');
+ let h=head;
+ for(const g of G.filter(g=>g.bonus)){const list=all.filter(e=>e.gid===g.id);if(!list.length)continue;
+  const hits=list.filter(e=>e.hit).sort((a,b)=>b.hit.date.localeCompare(a.hit.date)||b.pred.localeCompare(a.pred));
+  const pend=list.filter(e=>!e.hit).sort((a,b)=>a.pred.localeCompare(b.pred)||a.b-b.b);
+  const on=hits.filter(e=>e.days===0).length,late=hits.filter(e=>e.days>0),w610=hits.filter(e=>e.days>=6&&e.days<=10).length;
+  const avg=late.length?(late.reduce((s,e)=>s+e.days,0)/late.length).toFixed(1):null;
+  h+=`<div class="pick" style="margin:10px 0"><div style="font-weight:700;margin-bottom:4px">${esc(g.name)} · ${esc(g.bonus.name)}</div>`;
+  h+=`<ul class="note" style="margin:4px 0;padding-left:18px"><li>Came up: ${hits.length} of ${list.length}. On the predicted draw: ${on}. Later: ${late.length}${avg?`, ${avg} days later on average`:''}</li><li>Came up 6 to 10 days after the prediction: ${w610}</li><li>Still waiting: ${pend.length}</li></ul>`;
+  if(pend.length)h+=`<p style="margin:10px 0 4px;font-weight:600">Not drawn yet</p><div class="draws">${pend.map(e=>`<div class="dr" style="cursor:default"><div class="balls"><span class="b bo">${esc(e.b)}</span></div><span style="flex:1 1 180px">Predicted for ${esc(dLabel(e.pred))}<br><span class="note">${esc(src(e))}</span></span><span class="note">${e.unchecked?'Draws from that date aren\u2019t stored, so this can\u2019t be checked':e.future?'Its draw hasn\u2019t happened yet':`Not drawn in ${ago(e.waitDraws,'draw')}, ${ago(e.waitDays,'day')} so far`}</span></div>`).join('')}</div>`;
+  if(hits.length)h+=`<p style="margin:10px 0 4px;font-weight:600">Came up</p><div class="draws">${hits.map(e=>`<div class="dr" style="cursor:default"><div class="balls"><span class="b bo h">${esc(e.b)}</span></div><span style="flex:1 1 180px">Drawn ${esc(dLabel(e.hit.date))}${e.hit.session?' '+esc(e.hit.session):''}<br><span class="note">Predicted for ${esc(dLabel(e.pred))} · ${esc(src(e))}</span></span><span style="font-weight:700">${e.days===0?'On the predicted draw':`${ago(e.days,'day')} later, ${ago(e.drawsAfter,'draw')} later`}</span></div>`).join('')}</div>`;
+  h+='</div>'}
+ return h+`<p class="note">A Money Ball counts as came up the first time that game draws it on or after the predicted draw date. Only the last 120 draws of each game are kept, so very old predictions may show as can't be checked.</p>`}
 function budgetHtml(b){return `<label class="f" style="margin-top:14px">Monthly budget (optional)<input id="budgetIn" inputmode="decimal" placeholder="Like 40" value="${b>0?esc(b):''}"></label><div class="row"><button class="btn" type="button" data-act="budgetsave">Save budget</button></div>`}
 // ---------- Alerts: web push from the site's server ----------
 const PUSH={on:false,busy:false,msg:'',checked:false};
