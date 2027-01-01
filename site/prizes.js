@@ -57,17 +57,32 @@
       if (game === "jc5" && ticket.mult && multOf(draw.mult || draw.multiplier)) v *= multOf(draw.mult || draw.multiplier);
       return { won: v > 0, amount: v, text: v > 0 ? money(v) : "No prize", tier: label + (be ? " with Bullseye" : "") };
     }
+    if (game === "mw") {
+      // Delaware Multi-Win Lotto line prizes, from delottery.com Prizes and Odds. The combination prize is worked out per ticket by comboFor.
+      const label = `${hits} of 6 on this line`;
+      if (hits === 6) return { won: true, amount: null, text: "Top prize ($50,000 or more)", tier: label, jackpot: true };
+      const v = { 5: 500, 4: 20, 3: 2 }[hits] || 0;
+      return { won: v > 0, amount: v, text: v > 0 ? money(v) : "No line prize", tier: label };
+    }
     return { won: null, amount: null, text: "Check the official results", tier: `${hits} matched`, note: "This game's prizes aren't loaded here." };
   }
-  // Price of one play, with add-ons, in dollars.
+  // Multi-Win Lotto combination prize: total numbers matched across a ticket's 3 lines. 0 matched on all lines pays $2.
+  function comboFor(game, total) {
+    if (game !== "mw") return 0;
+    if (total === 0) return 2;
+    if (total >= 10) return 1000;
+    return { 9: 100, 8: 20, 7: 5, 6: 3 }[total] || 0;
+  }
+  // Price of one play, with add-ons, in dollars. Multi-Win Lotto is $2 for 3 lines.
+
   function playCost(game, ticket) {
-    const base = { pb: 2, pbdp: 0, mm: 5, la: 1, m4l: 5, nj6: 2, jc5: 2, th: 1, xo: 5, de5: 1 }[game] || 0;
+    const base = { pb: 2, pbdp: 0, mm: 5, la: 1, m4l: 5, nj6: 2, jc5: 2, th: 1, xo: 5, de5: 1, mw: 2 / 3 }[game] || 0;
     let v = base;
     if (ticket && ticket.mult && (game === "pb" || game === "la" || game === "jc5")) v += 1;
     if (ticket && game === "pb" && ticket.dp) v += 1;
     return v;
   }
-  const api = { prizeFor, playCost, money };
+  const api = { prizeFor, playCost, money, comboFor };
   root.LP_PRIZES = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

@@ -8,7 +8,7 @@ import { loadAll } from "../lib/live-core.mjs";
 import { vapid } from "../lib/push-core.mjs";
 
 const P = globalThis.LP_PRIZES;
-const NAME = { pb: "Powerball", pbdp: "Double Play", mm: "Mega Millions", la: "Lotto America", m4l: "Millionaire for Life", nj6: "NJ Pick-6", jc5: "Jersey Cash 5", th: "Treasure Hunt", xo: "Xs & Os", de5: "Play 5" };
+const NAME = { pb: "Powerball", pbdp: "Double Play", mm: "Mega Millions", la: "Lotto America", m4l: "Millionaire for Life", nj6: "NJ Pick-6", jc5: "Jersey Cash 5", th: "Treasure Hunt", xo: "Xs & Os", de5: "Play 5", mw: "Multi-Win Lotto" };
 const dLabel = (iso) => new Date(iso + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 
 export default async () => {

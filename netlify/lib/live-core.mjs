@@ -293,6 +293,49 @@ async function readPlay5(debug) {
   return res;
 }
 
+// Delaware Multi-Win Lotto: same DE Lottery monthly results pages as Play 5, one drawing a night, 6 numbers from 1 to 35.
+// The top prize rolls from $50,000 and is read from the game page when it's shown there.
+async function readMultiWin(debug) {
+  const res = { status: "error", source: "https://www.delottery.com/Drawing-Games/Multi-Win-Lotto" };
+  const now = new Date();
+  const ym = (d) => [d.toLocaleString("en-US", { timeZone: "America/New_York", year: "numeric" }), d.toLocaleString("en-US", { timeZone: "America/New_York", month: "2-digit" })];
+  const months = [ym(now)];
+  const prev = new Date(now.getTime() - 25 * 864e5); if (ym(prev).join() !== months[0].join()) months.push(ym(prev));
+  try {
+    const rows = [];
+    for (const [y, m] of months) {
+      const r = await get(`https://www.delottery.com/Winning-Numbers/Search-Winners/${y}/${m}/MultiWin`);
+      res.http = r.status;
+      if (!r.ok) { if (!rows.length) throw new Error(`The page answered ${r.status}`); continue; }
+      for (const tr of r.body.matchAll(/<tr[\s\S]*?<\/tr>/gi)) {
+        const cells = [...tr[0].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)].map((c) => c[1]);
+        if (cells.length < 3 || !/multi[\s-]*win/i.test(toText(cells[0]))) continue;
+        const dm = toText(cells[1]).match(/(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);
+        const nums = (cells[2].replace(/<[^>]+>/g, " ").match(/\b\d{1,2}\b/g) || []).map(Number);
+        if (!dm || nums.length !== 6 || !nums.every((v) => v >= 1 && v <= 35)) continue;
+        const yr = dm[3].length === 2 ? "20" + dm[3] : dm[3];
+        const date = `${yr}-${dm[1].padStart(2, "0")}-${dm[2].padStart(2, "0")}`;
+        if (!rows.some((x) => x.date === date)) rows.push({ date, main: nums.slice().sort((a, b) => a - b) });
+      }
+      if (rows.length >= 20) break;
+    }
+    if (!rows.length) throw new Error("No Multi-Win Lotto rows on the DE Lottery page.");
+    rows.sort((a, b) => b.date.localeCompare(a.date));
+    res.draws = rows.slice(0, 20).map((x) => ({ date: x.date, main: x.main, bonus: null, multiplier: null }));
+    res.draw = res.draws[0];
+    res.jackpot = "Top prize starts at $50,000";
+    try {
+      const g = await get("https://www.delottery.com/Drawing-Games/Multi-Win-Lotto");
+      if (g.ok) { const t = toText(g.body); const jm = t.match(/(?:current\s+)?top\s+prize[^$]{0,60}\$\s?(\d{2,3}(?:,\d{3})+)/i); if (jm) res.jackpot = `$${jm[1]} top prize`; }
+    } catch (e) {}
+    res.status = "live";
+    if (debug) res.debug = { rows: rows.slice(0, 4) };
+  } catch (e) {
+    res.error = e.name === "AbortError" ? "The DE Lottery took too long to answer." : String(e.message || e).slice(0, 160);
+  }
+  return res;
+}
+
 // Mega Millions renders its page with JavaScript; its page reads this data service.
 // Falls back to the Texas Lottery's Mega Millions page, which prints the jackpot in the HTML.
 async function readMegaMillions(debug) {
@@ -409,6 +452,7 @@ export const READERS = {
   th: (debug) => readTreasureHunt(debug),
   xo: (debug) => readXsOs(debug),
   de5: (debug) => readPlay5(debug),
+  mw: (debug) => readMultiWin(debug),
 };
 // Draw days (0 = Sunday) and draw time in Eastern time, from the official game pages.
 const ALL = [0, 1, 2, 3, 4, 5, 6];
@@ -417,6 +461,7 @@ export const SCHED = {
   mm: { days: [2, 5], t: "23:00" }, m4l: { days: ALL, t: "23:15" }, nj6: { days: [1, 4, 6], t: "22:57" },
   jc5: { days: ALL, t: "22:57" }, th: { days: ALL, t: "13:35", noDraw: true }, xo: { days: [0], t: "22:00", noDraw: true },
   de5: { days: ALL, t: "13:58", times: ["13:58", "19:57"], sessions: ["Day", "Night"] },
+  mw: { days: ALL, t: "19:57" },
 };
 export const WINDOW = 150 * 60 * 1000; // check every minute for up to 2.5 hours after a drawing
 const ET_PARTS = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23", weekday: "short" });

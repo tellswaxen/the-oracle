@@ -6,7 +6,7 @@ import { vapid, deviceKey } from "../lib/push-core.mjs";
 
 const json = (b, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const MAX_DEVICES = 40;
-const GAMES = new Set(["pb", "pbdp", "mm", "la", "m4l", "nj6", "jc5", "th", "xo", "de5"]);
+const GAMES = new Set(["pb", "pbdp", "mm", "la", "m4l", "nj6", "jc5", "th", "xo", "de5", "mw"]);
 
 const isDate = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ""));
 function cleanSub(s) {
