@@ -515,9 +515,11 @@ function parseTicket(text){const T=String(text||'').toUpperCase();
  else{const need=g.n+(g.bonus?1:0);
   T.split(/\n+/).forEach(raw=>{const l=raw.replace(/\$\s*\d+(\.\d+)?/g,' ').replace(/\d{1,2}:\d{2}/g,' ').replace(/\d{1,2}\/\d{1,2}\/\d{2,4}/g,' ').replace(/\b(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)[A-Z]*\.?\s*\d{1,2}(ST|ND|RD|TH)?[,\s]+\d{2,4}\b/g,' ');
    const nums=(l.match(/\b\d{1,2}\b/g)||[]).map(Number);if(nums.length<g.n)return;const take=nums.slice(0,need);
-   lines.push(g.bonus?take.slice(0,g.n).join(' ')+' + '+(take.length>g.n?take[g.n]:''):take.join(' '))})}
+   const lx=g.id==='mm'?(raw.match(/(?:^|[\s.:])(10|[2-5])\s?X(?![A-Z0-9])/)||[])[1]:null;
+   lines.push((g.bonus?take.slice(0,g.n).join(' ')+' + '+(take.length>g.n?take[g.n]:''):take.join(' '))+(lx?' '+lx+'x':''))})}
  return{game:game||g.id,drawDate:date,doublePlay:dp,multiplier:mult,mmx,state,cost,bought,boughtTime,lines}}
-function scanLine(g,s){s=String(s||'').toUpperCase();
+function lineMult(g,s){if(g.id!=='mm')return null;const m=String(s||'').toUpperCase().match(/(?:^|\s)(10|[2-5])\s?X\b/);return m?Number(m[1]):null}
+function scanLine(g,s){s=String(s||'').toUpperCase();if(g.id==='mm')s=s.replace(/(?:^|\s)(10|[2-5])\s?X\b/g,' ');
  if(g.kind==='teams'){const main=(s.match(/\b[A-Z]{2,3}\b/g)||[]).filter(x=>TEAMS.includes(x));return{main,bonus:null}}
  const nums=(s.match(/\d+/g)||[]).map(Number);return{main:nums.slice(0,g.n),bonus:g.bonus?(nums[g.n]??null):null}}
 function scanCheck(g,s){const r=scanLine(g,s);if(r.main.length!==g.n)return `needs ${g.n} ${g.kind==='teams'?'teams':'numbers'}${g.bonus?` plus ${g.bonus.name}`:''}`;
@@ -534,7 +536,7 @@ function renderScan(){const el=$('sScan');if(!el)return;const s=UI.scan;
  <div class="row"><label class="f">Game<select id="scanGame">${SCAN_G().map(x=>`<option value="${x.id}" ${x.id===g.id?'selected':''}>${esc(x.name)}</option>`).join('')}</select></label><label class="f">Draw date<input type="date" id="scanDate" value="${esc(s.date||'')}"></label></div>
  ${g.id==='pb'?`<label class="f" style="display:flex;gap:10px;align-items:center;color:var(--ink)"><input type="checkbox" id="scanDp" ${s.dp?'checked':''} style="min-height:0;width:22px;height:22px">Double Play on this ticket</label>`:''}
  ${s.mult&&g.id!=='mm'?'<p class="note">The ticket looks like it has a multiplier add-on. It is noted on the saved picks.</p>':''}
- ${g.id==='mm'?`<label class="f">Multiplier drawn (Mega Millions)<select id="scanMmx"><option value="">Not on the ticket, use the draw's</option>${[2,3,4,5,10].map(x=>`<option value="${x}" ${Number(s.mmx)===x?'selected':''}>${x}x</option>`).join('')}</select></label><p class="note">Every Mega Millions play has a built-in multiplier, drawn with the numbers. ${s.mmx?`I read ${esc(s.mmx)}x from the ticket. `:''}The Oracle uses the draw's multiplier once it loads, and this one until then.</p>`:''}
+ ${g.id==='mm'?`<label class="f">Multiplier for lines that don't show one<select id="scanMmx"><option value="">Not shown, use 2x</option>${[2,3,4,5,10].map(x=>`<option value="${x}" ${Number(s.mmx)===x?'selected':''}>${x}x</option>`).join('')}</select></label><p class="note">Each Mega Millions play gets its own 2x, 3x, 4x, 5x or 10x multiplier, printed on the ticket. Put it at the end of each line, like 3x. ${s.lines.some(v=>lineMult(g,v))?'I read it on the lines that show it. ':''}${s.mmx?`The ticket also shows ${esc(s.mmx)}x. `:''}</p>`:''}
  <div class="row"><label class="f">Bought on<input type="date" id="scanBought" value="${esc(s.bought||isoDay(etWall()))}"></label><label class="f">Time<input type="time" id="scanTime" value="${esc(s.boughtTime||'')}"></label><label class="f">State<select id="scanState">${['NJ','DE','PA'].map(x=>`<option ${x===(s.state||stateOf(g))?'selected':''}>${x}</option>`).join('')}</select></label><label class="f">Ticket cost<input id="scanCost" inputmode="decimal" placeholder="${esc(P_()?P_().money(s.lines.filter(v=>v.trim()).length*P_().playCost(g.id,{mult:s.mult,dp:s.dp})):'')}" value="${s.cost!=null?esc(s.cost):''}"></label></div>${s.cost==null?'<p class="note">Leave the cost blank to use the game\'s price for each line.</p>':''}${!s.readBought||!s.readState||!s.date?`<p class="note">Not read from the screenshot, so check it: ${[!s.date?'draw date':'',!s.readBought?'purchase date and time':'',!s.readState?'state':''].filter(Boolean).join(', ')}.</p>`:''}
  <p class="note">${g.kind==='teams'?'Eight team codes per line, like ARI BUF KC.':g.bonus?`One line per play: ${g.n} numbers, then + and the ${esc(g.bonus.name)}.`:`One line per play: ${g.n} ${g.kind==='digits'?'digits':'numbers'}.`}</p>
  ${s.lines.map((v,i)=>{const e=v.trim()?scanCheck(g,v):'empty';return `<div class="row" style="align-items:center"><span style="width:22px;font-weight:600">${String.fromCharCode(65+i)}</span><input id="scanL${i}" value="${esc(v)}" style="flex:1 1 200px;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:var(--panel)"><button class="btn sm" type="button" data-act="scandel" data-i="${i}">Remove</button></div>${e?`<p class="msg err" style="margin:0 0 6px 30px">${esc(e)}</p>`:''}`}).join('')}
@@ -556,7 +558,7 @@ function scanSave(){const s=scanRead();if(!s||!s.lines)return;const g=GM[s.game]
  const created=Date.parse(s.date+'T17:00:00Z');let n=0,dup=0;const tk=uid();
  s.lines.filter(v=>v.trim()).forEach((v,li)=>{const r=scanLine(g,v);let main=normMain(g,r.main);if(g.kind==='teams')main=main.slice().sort();const bonus=g.bonus?Number(r.bonus):null;
   if(Object.values(S.picks).some(p=>p.game===g.id&&p.drawDate===s.date&&JSON.stringify(p.main)===JSON.stringify(main)&&p.bonus==bonus)){dup++;return}
-  const nl=s.lines.filter(v=>v.trim()).length||1;const p={id:uid(),game:g.id,main,bonus,created,name:'Purchased ticket',from:null,purchased:true,drawDate:s.date,state:['NJ','DE','PA'].includes(s.state)?s.state:stateOf(g)};if(/^\d{4}-\d{2}-\d{2}$/.test(s.bought||''))p.bought=s.bought;if(/^\d{2}:\d{2}$/.test(s.boughtTime||''))p.boughtTime=s.boughtTime;if(s.cost!=null)p.cost=Math.round(s.cost/nl*100)/100;if(g.id==='pb')p.dp=!!s.dp;if(s.mult)p.mult=true;if(g.id==='mm'&&s.mmx>=2&&s.mmx<=10)p.mmx=Number(s.mmx);if(g.id==='mw'){p.tkt=tk+'-'+Math.floor(li/3);p.tline=li%3}
+  const nl=s.lines.filter(v=>v.trim()).length||1;const p={id:uid(),game:g.id,main,bonus,created,name:'Purchased ticket',from:null,purchased:true,drawDate:s.date,state:['NJ','DE','PA'].includes(s.state)?s.state:stateOf(g)};if(/^\d{4}-\d{2}-\d{2}$/.test(s.bought||''))p.bought=s.bought;if(/^\d{2}:\d{2}$/.test(s.boughtTime||''))p.boughtTime=s.boughtTime;if(s.cost!=null)p.cost=Math.round(s.cost/nl*100)/100;if(g.id==='pb')p.dp=!!s.dp;if(s.mult)p.mult=true;if(g.id==='mm'){const lm=lineMult(g,v)||(s.mmx>=2&&s.mmx<=10?Number(s.mmx):null);if(lm)p.mmx=lm}if(g.id==='mw'){p.tkt=tk+'-'+Math.floor(li/3);p.tline=li%3}
   S.picks[p.id]=p;writePick(p);n++});
  UI.scan=null;S.tab=g.id;render();const m=$('sScan');if(m)m.insertAdjacentHTML('beforeend',`<p class="msg">Saved ${n} purchased pick${n===1?'':'s'}${dup?`, skipped ${dup} already saved`:''}.</p>`)}
 // Standalone reader: free on-device text recognition (Tesseract.js), loaded only when you scan.
@@ -674,14 +676,13 @@ function drawFor(gid,date){const g=GM[gid];if(!g)return null;const d=draws(g).fi
 function jackpotReset(gid,date){const gd=gameData(gid);const w=(gd.winners||{})[date+'|'];if(w&&w.jackpotWon===true)return true;const lw=LASTWIN&&LASTWIN.games&&LASTWIN.games[gid];return !!(lw&&lw.status==='found'&&lw.date===date)}
 // One result per game a ticket plays: Powerball tickets with Double Play also play the Double Play draw.
 function ticketResults(p){const out=[];const add=(gid)=>{const g=GM[gid];let d=p.drawDate?drawFor(gid,p.drawDate):null;let fromTkt=false;
-  if(d&&gid==='mm'&&!(d.mult||d.multiplier)&&p.mmx){d=Object.assign({},d,{mult:p.mmx+'x'});fromTkt=true}
-  const r=d&&P_()?P_().prizeFor(gid,{main:p.main,bonus:p.bonus,mult:p.mult,dp:p.dp},d):null;if(r&&fromTkt&&r.won&&r.amount>0)r.note=`Uses the ${p.mmx}x multiplier read from your ticket.`;out.push({gid,g,d,r})};
+  if(d&&gid==='mm'&&p.mmx){d=Object.assign({},d,{mult:p.mmx+'x',multiplier:null});fromTkt=true}
+  const r=d&&P_()?P_().prizeFor(gid,{main:p.main,bonus:p.bonus,mult:p.mult,dp:p.dp},d):null;if(r&&fromTkt&&r.won&&r.amount>0)r.note=`With the ${p.mmx}x multiplier on this play.`;out.push({gid,g,d,r})};
  add(p.game);if(p.game==='pb'&&p.dp)add('pbdp');
  if(p.game==='mw'&&p.tkt&&out[0].d&&P_()&&P_().comboFor){const sib=Object.values(S.picks).filter(q=>q.game==='mw'&&q.tkt===p.tkt&&q.drawDate===p.drawDate).sort((a,b)=>(a.tline||0)-(b.tline||0)||String(a.id).localeCompare(String(b.id)));
   if(sib.length===3&&sib[0].id===p.id){const d=out[0].d;const tot=sib.reduce((s,q)=>s+compare(GM.mw,q,d).hits,0);const c=P_().comboFor('mw',tot);out.push({gid:'mw',g:GM.mw,d,combo:true,r:{won:c>0,amount:c,text:c>0?P_().money(c):'No prize',tier:`Combination, ${tot} matched across all 3 lines`}})}}
  return out}
-function mmMultHtml(p,d){if(!d)return '';const raw=drawFor('mm',p.drawDate);const dm=raw&&(raw.mult||raw.multiplier);if(dm)return `<br>Multiplier drawn: <b>${esc(dm)}</b>`;
- return `<br>Multiplier drawn: ${p.mmx?`<b>${esc(p.mmx)}x</b>, from your ticket`:'not loaded yet, so prizes use 2x'}. <label style="display:inline">Set it for this draw <select data-mmdraw="${esc(p.drawDate)}" style="min-height:32px"><option value="">Choose</option>${[2,3,4,5,10].map(x=>`<option value="${x}">${x}x</option>`).join('')}</select></label>`}
+function mmMultHtml(p){return `<br>Multiplier on this play: ${p.mmx?`<b>${esc(p.mmx)}x</b>`:'not read, so prizes use 2x'}. <label style="display:inline">${p.mmx?'Change':'Set it'} <select data-mmtick="${esc(p.id)}" style="min-height:32px"><option value="">Choose</option>${[2,3,4,5,10].map(x=>`<option value="${x}" ${p.mmx===x?'selected':''}>${x}x</option>`).join('')}</select></label>`}
 function ticketCost(p){if(typeof p.cost==='number'&&p.cost>=0)return p.cost;return P_()?P_().playCost(p.game,p):0}
 function purchased(){return Object.values(S.picks).filter(p=>p.purchased&&GM[p.game])}
 function renderView(){const el=$('sView');if(!el)return;const v=S.tab;
@@ -702,7 +703,7 @@ function tixHtml(){const ps=purchased();
      const cells=p.main.map((v,i)=>{const x=c&&c.cells[i];return `<div class="pc${g.kind==='teams'?' t':''}"><span class="b${g.kind==='teams'?' t':''}${x&&(x.hit||(g.kind!=='digits'&&x.inSet))?' h':''}">${inner(g,v)}</span><span class="df ${x?dfCls(x.diff):''}">${x?(x.hit?'hit':sgn(x.diff)):''}</span></div>`}).join('')+(g.bonus&&p.bonus!=null?`<div class="pc"><span class="b bo${c&&c.bonus&&c.bonus.hit?' h':''}">${esc(p.bonus)}</span><span class="df">${c&&c.bonus?(c.bonus.hit?'hit':sgn(c.bonus.diff)):''}</span></div>`:'');
      const lines=res.map(o=>{const nm=o.combo?'':o.gid==='pbdp'?'Double Play: ':(p.game==='pb'&&res.length>1?'Powerball: ':'');if(!o.d)return `${nm}draw not loaded yet`;if(!o.r)return `${nm}${c?c.hits:'?'} matched`;
       return `${nm}${esc(o.r.tier)}, <b>${esc(o.r.text)}</b>${o.r.note?` <span class="note">${esc(o.r.note)}</span>`:''}`});
-     h+=`<div class="pm" style="margin-top:8px">${[p.boughtTime?'Bought at '+esc(fmtTime(p.boughtTime)):'',p.session?esc(p.session)+' draw':'',p.drawDate&&jackpotReset(g.id,p.drawDate)?'<b>jackpot won this draw, so it reset</b>':''].filter(Boolean).join(' · ')}</div><div class="pr">${cells}</div><div class="pm">${lines.join('<br>')}${p.mult&&p.game!=='mm'?'<br>Multiplier add-on':''}${p.game==='mm'?mmMultHtml(p,main.d):''}${typeof p.cost==='number'?` · cost ${P_().money(p.cost)}`:''}</div>`}
+     h+=`<div class="pm" style="margin-top:8px">${[p.boughtTime?'Bought at '+esc(fmtTime(p.boughtTime)):'',p.session?esc(p.session)+' draw':'',p.drawDate&&jackpotReset(g.id,p.drawDate)?'<b>jackpot won this draw, so it reset</b>':''].filter(Boolean).join(' · ')}</div><div class="pr">${cells}</div><div class="pm">${lines.join('<br>')}${p.mult&&p.game!=='mm'?'<br>Multiplier add-on':''}${p.game==='mm'?mmMultHtml(p):''}${typeof p.cost==='number'?` · cost ${P_().money(p.cost)}`:''}</div>`}
     h+='</div>'}}}}
  return h}
 function spendHtml(){const ps=purchased();const now=etWall();const ym=iso=>String(iso||'').slice(0,7);const thisM=isoDay(now).slice(0,7);
@@ -1171,7 +1172,7 @@ async function nyUpdate(g,older){const f=NY[g.id];if(!f){UI.msg[g.id]='No free p
   if(older&&oldest)url+='&$where='+encodeURIComponent(`draw_date < '${oldest}T00:00:00'`);
   const r=await fetch(url);if(!r.ok)throw new Error('http '+r.status);const rows=await r.json();
   const list=[];for(const row of rows){const raw=row[f.f];if(typeof raw!=='string')continue;const nums=raw.trim().split(/\s+/).map(Number);
-   const main=nums.slice(0,g.n);const bonus=f.b?Number(row[f.b]):nums[g.n];list.push({date:String(row.draw_date||'').slice(0,10),main,bonus,multiplier:(g.id==='pb'||g.id==='mm')&&row.multiplier&&Number(row.multiplier)>=2?Number(row.multiplier)+'x':null,src:'ny'})}
+   const main=nums.slice(0,g.n);const bonus=f.b?Number(row[f.b]):nums[g.n];list.push({date:String(row.draw_date||'').slice(0,10),main,bonus,multiplier:g.id==='pb'&&row.multiplier?row.multiplier+'x':null,src:'ny'})}
   const added=mergeDraws(g,list);const gd=gameData(g.id);if(!older)gd.updatedAt=Date.now();
   UI.msg[g.id]=added?`${added} new draw${added>1?'s':''} added.`:(older?'No older draws found.':'No new draws yet. The state feed can run a day behind.');
  }catch(e){UI.msg[g.id]='Could not reach the draw feed. Check your connection, or add the draw by hand below.'}
@@ -1263,7 +1264,7 @@ function readEd(g,ed,inDraw){const pre=inDraw?'ed-d'+g.id:'ed-'+g.id;
  if(!inDraw){const nm=$('ed-'+g.id+'-name');if(nm)ed.name=nm.value}}
 document.addEventListener('change',e=>{const t=e.target;const g=g0();
  if(t.id==='pmSel'){UI.pm=UI.pm||{};UI.pm[g.id]=t.value;renderPost();return}
- if(t.dataset&&t.dataset.mmdraw){const v=Number(t.value);if(v>=2&&v<=10){const gd=gameData('mm');const dr=(gd.draws||[]).find(x=>x.date===t.dataset.mmdraw);if(dr){dr.mult=v+'x';writeGame('mm');persist();renderView()}}return}
+ if(t.dataset&&t.dataset.mmtick){const v=Number(t.value);const pp=S.picks[t.dataset.mmtick];if(pp&&[2,3,4,5,10].includes(v)){pp.mmx=v;writePick(pp);persist();pushSync();render()}return}
  if(t.id==='crossPair'){S.settings.crossPair=t.value;try{writeSettings()}catch(e){persist()}renderView();return}
  if(t.id==='npArch'){UI.npArch=UI.npArch||{};UI.npArch[g.id]=t.value;renderNick();return}
  if(t.id==='alRem'||t.id==='alWin'){S.settings[t.id]=!!t.checked;try{writeSettings()}catch(e){}persist();pushSync();renderView();return}

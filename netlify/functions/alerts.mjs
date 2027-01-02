@@ -46,7 +46,8 @@ export default async () => {
         const id = `w:${t.id}:${gid}:${t.draw}`;
         if (sent[id]) continue;
         sent[id] = now;
-        const dd = gid === "mm" && !(d.multiplier || d.mult) && t.mmx ? { ...d, multiplier: t.mmx + "x" } : d;
+        // Mega Millions: each play carries its own multiplier, printed on the ticket.
+        const dd = gid === "mm" && t.mmx ? { ...d, multiplier: t.mmx + "x", mult: null } : d;
         const r = P.prizeFor(gid, t, dd);
         if (!r || !r.won) continue;
         const day = (sent[`day:${t.draw}`] && typeof sent[`day:${t.draw}`] === "object") ? sent[`day:${t.draw}`] : { at: now, total: 0, items: [] };

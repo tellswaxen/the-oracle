@@ -37,7 +37,7 @@
       } else if (c.mult === "asb" && ticket.mult) {
         if (dm) v *= dm; else note = "All Star Bonus amount depends on the drawn multiplier.";
       } else if (c.mult === "built") {
-        if (dm) v *= dm; else { v *= 2; note = "At least this much. The drawn multiplier wasn't loaded, so this uses the lowest, 2x."; }
+        if (dm) v *= dm; else { v *= 2; note = "At least this much. The multiplier on this play wasn't read, so this uses the lowest, 2x. You can set it under My scanned tickets."; }
       }
       return { won: true, amount: v, text: money(v), tier: label, note };
     }
