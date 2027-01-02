@@ -247,11 +247,11 @@ const readTreasureHunt = (debug) => readPA("Treasure\\s+Hunt", debug, 2e6);
 const readXsOs = (debug) => readPA("(?:Powerball\\s+)?Xs\\s*(?:&|and)\\s*Os", debug, 1e8);
 
 
-// Delaware Play 5: the DE Lottery's monthly results page lists each drawing, newest first, two a day.
+// Delaware Play 3, Play 4 and Play 5: the DE Lottery's monthly results pages list each drawing, newest first, two a day.
 // The page doesn't label Day and Night, so the first row of a date is taken as Night and the second as Day;
 // a date with one row is the Day drawing (drawn first, at 1:58 PM).
-async function readPlay5(debug) {
-  const res = { status: "error", source: "https://www.delottery.com/Drawing-Games/Play-5" };
+async function readDEDigits(slug, nameRe, n, top, source, debug) {
+  const res = { status: "error", source };
   const now = new Date();
   const ym = (d) => [d.toLocaleString("en-US", { timeZone: "America/New_York", year: "numeric" }), d.toLocaleString("en-US", { timeZone: "America/New_York", month: "2-digit" })];
   const months = [ym(now)];
@@ -259,22 +259,22 @@ async function readPlay5(debug) {
   try {
     const rows = [];
     for (const [y, m] of months) {
-      const url = `https://www.delottery.com/Winning-Numbers/Search-Winners/${y}/${m}/Play5`;
+      const url = `https://www.delottery.com/Winning-Numbers/Search-Winners/${y}/${m}/${slug}`;
       const r = await get(url);
       res.http = r.status;
       if (!r.ok) { if (!rows.length) throw new Error(`The page answered ${r.status}`); continue; }
       for (const tr of r.body.matchAll(/<tr[\s\S]*?<\/tr>/gi)) {
         const cells = [...tr[0].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)].map((c) => c[1]);
-        if (cells.length < 3 || !/play\s*5/i.test(toText(cells[0]))) continue;
+        if (cells.length < 3 || !nameRe.test(toText(cells[0]))) continue;
         const dm = toText(cells[1]).match(/(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);
         const digits = (cells[2].replace(/<[^>]+>/g, " ").match(/\b\d\b/g) || []).map(Number);
-        if (!dm || digits.length !== 5) continue;
+        if (!dm || digits.length !== n) continue;
         const yr = dm[3].length === 2 ? "20" + dm[3] : dm[3];
         rows.push({ date: `${yr}-${dm[1].padStart(2, "0")}-${dm[2].padStart(2, "0")}`, main: digits });
       }
       if (rows.length >= 6) break;
     }
-    if (!rows.length) throw new Error("No Play 5 rows on the DE Lottery page.");
+    if (!rows.length) throw new Error("No rows for this game on the DE Lottery page.");
     const byDate = new Map();
     for (const r of rows) { if (!byDate.has(r.date)) byDate.set(r.date, []); byDate.get(r.date).push(r); }
     const draws = [];
@@ -284,11 +284,46 @@ async function readPlay5(debug) {
     }
     res.draws = draws.slice(0, 20);
     res.draw = res.draws[0];
-    res.jackpot = "Straight pays $50,000 on $1";
+    res.jackpot = top;
     res.status = "live";
     if (debug) res.debug = { rows: rows.slice(0, 6) };
   } catch (e) {
     res.error = e.name === "AbortError" ? "The DE Lottery took too long to answer." : String(e.message || e).slice(0, 160);
+  }
+  return res;
+}
+const readPlay5 = (debug) => readDEDigits("Play5", /play\s*5/i, 5, "Straight pays $50,000 on $1", "https://www.delottery.com/Drawing-Games/Play-5", debug);
+
+// NJ Pick-3 and Pick-4: the NJ Lottery's own draw data, the same data its results page loads. Each draw is named MIDDAY or EVENING.
+async function readNJDigits(gameName, n, top, page, debug) {
+  const res = { status: "error", source: page };
+  try {
+    const r = await get(`https://www.njlottery.com/api/v1/draw-games/draws/page?game-names=${encodeURIComponent(gameName)}&status=CLOSED&size=20`);
+    res.http = r.status;
+    if (!r.ok) throw new Error(`The NJ Lottery data answered ${r.status}`);
+    const HR = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", hourCycle: "h23" });
+    const draws = [];
+    for (const d of JSON.parse(r.body).draws || []) {
+      const reg = (d.results || []).find((x) => /regular/i.test(x.drawType || "")) || (d.results || [])[0];
+      const digits = String(reg ? (reg.primary || []).join("") : "").replace(/\D/g, "").split("").map(Number);
+      if (digits.length !== n || !d.drawTime) continue;
+      const at = new Date(Number(d.drawTime));
+      const nm = String(d.name || "").toUpperCase();
+      const session = /MID/.test(nm) ? "Midday" : /EVE/.test(nm) ? "Evening" : Number(HR.format(at)) < 17 ? "Midday" : "Evening";
+      const fb = (d.results || []).find((x) => /fireball/i.test(x.drawType || ""));
+      const fbd = fb && (fb.primary || []).map(String).find((x) => /^FB-\d$/.test(x));
+      draws.push({ date: ET_DAY.format(at), session, main: digits, bonus: null, multiplier: null, fireball: fbd ? Number(fbd.slice(3)) : null });
+    }
+    if (!draws.length) throw new Error("No draws in the NJ Lottery data.");
+    const k = (x) => x.date + (x.session === "Evening" ? "2" : "1");
+    draws.sort((a, b) => k(b).localeCompare(k(a)));
+    res.draws = draws.slice(0, 20);
+    res.draw = res.draws[0];
+    res.jackpot = top;
+    res.status = "live";
+    if (debug) res.debug = { count: draws.length, first: r.body.slice(0, 400) };
+  } catch (e) {
+    res.error = e.name === "AbortError" ? "The NJ Lottery took too long to answer." : String(e.message || e).slice(0, 160);
   }
   return res;
 }
@@ -453,6 +488,10 @@ export const READERS = {
   xo: (debug) => readXsOs(debug),
   de5: (debug) => readPlay5(debug),
   mw: (debug) => readMultiWin(debug),
+  d3: (debug) => readDEDigits("Play3", /play\s*3/i, 3, "Straight pays $500 on $1", "https://www.delottery.com/Drawing-Games/Play-3", debug),
+  d4: (debug) => readDEDigits("Play4", /play\s*4/i, 4, "Straight pays $5,000 on $1", "https://www.delottery.com/Drawing-Games/Play-4", debug),
+  n3: (debug) => readNJDigits("Pick 3", 3, "Straight pays $500 on $1", "https://www.njlottery.com/en-us/drawgames/pick3.html", debug),
+  n4: (debug) => readNJDigits("Pick 4", 4, "Straight pays $5,000 on $1", "https://www.njlottery.com/en-us/drawgames/pick4.html", debug),
 };
 // Draw days (0 = Sunday) and draw time in Eastern time, from the official game pages.
 const ALL = [0, 1, 2, 3, 4, 5, 6];
@@ -462,6 +501,10 @@ export const SCHED = {
   jc5: { days: ALL, t: "22:57" }, th: { days: ALL, t: "13:35", noDraw: true }, xo: { days: [0], t: "22:00", noDraw: true },
   de5: { days: ALL, t: "13:58", times: ["13:58", "19:57"], sessions: ["Day", "Night"] },
   mw: { days: ALL, t: "19:57" },
+  d3: { days: ALL, t: "13:58", times: ["13:58", "19:57"], sessions: ["Day", "Night"] },
+  d4: { days: ALL, t: "13:58", times: ["13:58", "19:57"], sessions: ["Day", "Night"] },
+  n3: { days: ALL, t: "12:59", times: ["12:59", "22:57"], sessions: ["Midday", "Evening"] },
+  n4: { days: ALL, t: "12:59", times: ["12:59", "22:57"], sessions: ["Midday", "Evening"] },
 };
 export const WINDOW = 150 * 60 * 1000; // check every minute for up to 2.5 hours after a drawing
 const ET_PARTS = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23", weekday: "short" });
@@ -520,9 +563,12 @@ export async function refresh(store, ids) {
       if (g.status === "error" && g.jackpot) g.status = "stale";
     }
     // Games whose reader only gives the latest draw keep a short history, so older draws keep their multiplier.
-    if (g.draw && !Array.isArray(g.draws)) {
-      const h = (o && Array.isArray(o.hist) ? o.hist : []).filter((x) => x && x.date !== g.draw.date);
-      g.hist = [g.draw, ...h].slice(0, 20);
+    if (g.draw) {
+      const kk = (x) => x.date + "|" + (x.session || "");
+      const now2 = Array.isArray(g.draws) && g.draws.length ? g.draws : [g.draw];
+      const seen = new Set(now2.map(kk));
+      const h = (o && Array.isArray(o.hist) ? o.hist : []).filter((x) => x && x.date && !seen.has(kk(x)));
+      g.hist = [...now2, ...h].sort((a, b) => kk(b).localeCompare(kk(a))).slice(0, 30);
       g.draws = g.hist;
     }
     if (o && g.draw && o.draw && g.draw.date !== o.draw.date && o.jackpot) g.drawJackpot = o.jackpot;

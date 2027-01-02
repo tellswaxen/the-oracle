@@ -6,7 +6,7 @@ import { vapid, deviceKey } from "../lib/push-core.mjs";
 
 const json = (b, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const MAX_DEVICES = 40;
-const GAMES = new Set(["pb", "pbdp", "mm", "la", "m4l", "nj6", "jc5", "th", "xo", "de5", "mw"]);
+const GAMES = new Set(["pb", "pbdp", "mm", "la", "m4l", "nj6", "jc5", "th", "xo", "de5", "mw", "d3", "d4", "n3", "n4", "p2", "p3", "p4", "p5"]);
 
 const isDate = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ""));
 function cleanSub(s) {
@@ -25,6 +25,7 @@ function cleanTickets(a) {
   return (Array.isArray(a) ? a : []).slice(0, 300).filter((t) => t && GAMES.has(t.game) && isDate(t.draw) && Array.isArray(t.main) && t.main.length <= 8).map((t) => ({
     id: String(t.id || "").replace(/[^a-z0-9]/gi, "").slice(0, 40), game: t.game, draw: t.draw,
     main: t.main.map((v) => (typeof v === "number" ? v : String(v).slice(0, 3))), bonus: t.bonus == null ? null : Number(t.bonus), mult: !!t.mult, dp: !!t.dp,
+    session: ["Day", "Night", "Midday", "Evening"].includes(t.session) ? t.session : null, bet: /^(STR|BOX|SB|CMB|FP|BP|FD|BD)$/.test(t.bet || "") ? t.bet : null, amt: Number(t.amt) > 0 && Number(t.amt) <= 100 ? Number(t.amt) : null,
     mmx: Number(t.mmx) >= 2 && Number(t.mmx) <= 10 ? Number(t.mmx) : null, tkt: t.tkt ? String(t.tkt).replace(/[^a-z0-9-]/gi, "").slice(0, 50) : null,
   }));
 }

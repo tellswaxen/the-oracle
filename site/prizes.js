@@ -12,15 +12,53 @@
     m4l: { name: "Millionaire for Life", tiers: [[5, 1, "$1 million a year for life"], [5, 0, "$100,000 a year for life"], [4, 1, 7500], [4, 0, 500], [3, 1, 250], [3, 0, 50], [2, 1, 25], [2, 0, 8], [1, 1, 8]] },
   };
   const BONUS = { pb: "Powerball", pbdp: "Powerball", la: "Star Ball", mm: "Mega Ball", m4l: "Millionaire Ball" };
-  const money = (v) => "$" + (v >= M ? (v / M).toLocaleString("en-US", { maximumFractionDigits: 2 }) + " million" : Math.round(v).toLocaleString("en-US"));
+  const money = (v) => "$" + (v >= M ? (v / M).toLocaleString("en-US", { maximumFractionDigits: 2 }) + " million" : Math.abs(v - Math.round(v)) > 0.004 ? v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : Math.round(v).toLocaleString("en-US"));
   const multOf = (s) => { const m = String(s || "").match(/(\d+)\s*x/i); return m ? Number(m[1]) : null; };
 
+  // Daily Pick-style games. Prizes per 50-cent play unless unit says $1, from each lottery's own prize tables
+  // (delottery.com Number of Winners pages, njlottery.com Pick-3 and Pick-4 pages, PA Lottery game guide). Box keys are the number of ways.
+  const P3 = { unit: 0.5, s: 250, box: { 3: 80, 6: 40 }, pair: 25 };
+  const PICK = {
+    d3: P3, n3: P3, p3: P3,
+    d4: { unit: 0.5, s: 2500, box: { 4: 625, 6: 417, 12: 208, 24: 104 } },
+    n4: { unit: 0.5, s: 2500, box: { 4: 600, 6: 400, 12: 200, 24: 100 }, pair: 25 },
+    p4: { unit: 0.5, s: 2500, box: { 4: 600, 6: 400, 12: 200, 24: 100 } },
+    p2: { unit: 1, s: 50, box: { 2: 25 }, digit: 5 },
+    p5: { unit: 1, s: 50000, box: { 5: 10000, 10: 5000, 20: 2500, 30: 1700, 60: 850, 120: 425 }, pair: 50 },
+    de5: { unit: 1, s: 50000 },
+  };
+  const NAMES = { STR: "Straight", BOX: "Box", SB: "Straight/Box", CMB: "Combo", FP: "Front pair", BP: "Back pair", FD: "Front digit", BD: "Back digit" };
+  const fact = (k) => (k <= 1 ? 1 : k * fact(k - 1));
+  function waysOf(d) { const c = {}; d.forEach((v) => (c[v] = (c[v] || 0) + 1)); return fact(d.length) / Object.values(c).reduce((a, v) => a * fact(v), 1); }
+  function pickPrize(game, ticket, draw) {
+    const T = PICK[game];
+    const t = ticket.main.map(Number), d = draw.main.map(Number);
+    if (t.length !== d.length) return null;
+    const bet = NAMES[ticket.bet] ? ticket.bet : "STR";
+    const amt = Number(ticket.amt) > 0 ? Number(ticket.amt) : 1;
+    const exact = t.every((v, i) => v === d[i]);
+    const same = t.slice().sort().join() === d.slice().sort().join();
+    const ways = waysOf(t);
+    const k = amt / T.unit;
+    const note = ticket.mult ? "Fireball or Wild Ball add-on prizes aren't counted here." : "";
+    const out = (v, tier) => (v > 0 ? { won: true, amount: Math.round(v * 100) / 100, text: money(v), tier, note } : { won: false, amount: 0, text: "No prize", tier: tier || NAMES[bet], note });
+    const unknown = (tier) => ({ won: null, amount: null, text: "Check the official results", tier, note: "This bet's prize isn't in the tables loaded here." });
+    const boxV = T.box && T.box[ways];
+    if (bet === "STR") return out(exact ? T.s * k : 0, "Straight" + (exact ? ", exact order" : ""));
+    if (bet === "BOX") { if (!same) return out(0, "Box"); if (ways === 1) return out(T.s * k, "Box (all digits the same), exact"); return boxV ? out(boxV * k, `Box ${ways}-way, any order`) : unknown(`Box ${ways}-way`); }
+    if (bet === "SB") { const k2 = amt / 2 / T.unit; if (!same) return out(0, "Straight/Box"); if (!boxV) return exact ? out(T.s * k2, "Straight/Box, exact order") : unknown(`Straight/Box ${ways}-way`); return out((exact ? T.s * k2 : 0) + boxV * k2, exact ? `Straight/Box ${ways}-way, exact order` : `Straight/Box ${ways}-way, any order`); }
+    if (bet === "CMB") { const per = amt / ways; return out(same ? T.s * (per / T.unit) : 0, `Combo ${ways}-way`); }
+    if (bet === "FP" || bet === "BP") { if (!T.pair) return unknown(NAMES[bet]); const a = bet === "FP" ? [0, 1] : [t.length - 2, t.length - 1]; return out(a.every((i) => t[i] === d[i]) ? T.pair * k : 0, NAMES[bet]); }
+    if (bet === "FD" || bet === "BD") { if (!T.digit) return unknown(NAMES[bet]); const i = bet === "FD" ? 0 : t.length - 1; return out(t[i] === d[i] ? T.digit * k : 0, NAMES[bet]); }
+    return null;
+  }
   // ticket: {main:[...], bonus, mult (true if the add-on was bought)}; draw: {main, bonus, mult:"3x", prizes, bullseye}
   // Returns {won, amount (number or null), text, tier, jackpot, note}
   function prizeFor(game, ticket, draw) {
     if (!ticket || !draw || !Array.isArray(ticket.main) || !Array.isArray(draw.main)) return null;
     const set = new Set(draw.main.map(Number));
     const hits = ticket.main.map(Number).filter((v) => set.has(v)).length;
+    if (PICK[game]) return pickPrize(game, ticket, draw);
     const c = CHART[game];
     if (c) {
       const b = ticket.bonus != null && draw.bonus != null && Number(ticket.bonus) === Number(draw.bonus) ? 1 : 0;
@@ -76,13 +114,14 @@
   // Price of one play, with add-ons, in dollars. Multi-Win Lotto is $2 for 3 lines.
 
   function playCost(game, ticket) {
-    const base = { pb: 2, pbdp: 0, mm: 5, la: 1, m4l: 5, nj6: 2, jc5: 2, th: 1, xo: 5, de5: 1, mw: 2 / 3 }[game] || 0;
+    const base = { pb: 2, pbdp: 0, mm: 5, la: 1, m4l: 5, nj6: 2, jc5: 2, th: 1, xo: 5, de5: 1, mw: 2 / 3, d3: 1, d4: 1, n3: 1, n4: 1, p2: 1, p3: 1, p4: 1, p5: 1 }[game] || 0;
+    if (PICK[game] && ticket && Number(ticket.amt) > 0) return Number(ticket.amt) * (ticket.mult ? 2 : 1);
     let v = base;
     if (ticket && ticket.mult && (game === "pb" || game === "la" || game === "jc5")) v += 1;
     if (ticket && game === "pb" && ticket.dp) v += 1;
     return v;
   }
-  const api = { prizeFor, playCost, money, comboFor };
+  const api = { prizeFor, playCost, money, comboFor, PICK_GAMES: Object.keys(PICK) };
   root.LP_PRIZES = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

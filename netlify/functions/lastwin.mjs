@@ -183,6 +183,7 @@ export default async () => {
   games.th = { status: "unavailable", note: "The PA Lottery doesn't publish Treasure Hunt winners in a form this site can read." };
   games.xo = { status: "unavailable", note: "No official winner list for Xs & Os that this site can read yet." };
   games.de5 = { status: "unavailable", note: "Play 5 has a fixed top prize, not a jackpot." };
+  for (const k of ["d3", "d4", "n3", "n4", "p2", "p3", "p4", "p5"]) games[k] = { status: "unavailable", note: "Daily games pay fixed prizes, with no jackpot to track." };
   games.mw = { status: "unavailable", note: "The DE Lottery doesn't publish Multi-Win Lotto top prize winners in a form this site can read." };
   const body = { at: now, games };
   if (store) { try { await store.setJSON("v2", body); } catch (e) {} }

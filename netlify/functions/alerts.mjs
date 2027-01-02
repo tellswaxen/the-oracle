@@ -8,7 +8,7 @@ import { loadAll } from "../lib/live-core.mjs";
 import { vapid } from "../lib/push-core.mjs";
 
 const P = globalThis.LP_PRIZES;
-const NAME = { pb: "Powerball", pbdp: "Double Play", mm: "Mega Millions", la: "Lotto America", m4l: "Millionaire for Life", nj6: "NJ Pick-6", jc5: "Jersey Cash 5", th: "Treasure Hunt", xo: "Xs & Os", de5: "Play 5", mw: "Multi-Win Lotto" };
+const NAME = { pb: "Powerball", pbdp: "Double Play", mm: "Mega Millions", la: "Lotto America", m4l: "Millionaire for Life", nj6: "NJ Pick-6", jc5: "Jersey Cash 5", th: "Treasure Hunt", xo: "Xs & Os", de5: "Play 5", mw: "Multi-Win Lotto", d3: "DE Play 3", d4: "DE Play 4", n3: "NJ Pick-3", n4: "NJ Pick-4", p2: "PA Pick 2", p3: "PA Pick 3", p4: "PA Pick 4", p5: "PA Pick 5" };
 const dLabel = (iso) => new Date(iso + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 
 export default async () => {
@@ -41,8 +41,10 @@ export default async () => {
     for (const t of dev.tickets || []) {
       const plays = [t.game]; if (t.game === "pb" && t.dp) plays.push("pbdp");
       for (const gid of plays) {
-        const g = live[gid]; const d = g && g.draw;
-        if (!d || d.date !== t.draw) continue;
+        const g = live[gid];
+        // Games with two drawings a day: use the drawing the ticket is for.
+        const d = g && [g.draw, ...(Array.isArray(g.draws) ? g.draws : [])].find((x) => x && x.date === t.draw && (!t.session || !x.session || x.session === t.session));
+        if (!d) continue;
         const id = `w:${t.id}:${gid}:${t.draw}`;
         if (sent[id]) continue;
         sent[id] = now;

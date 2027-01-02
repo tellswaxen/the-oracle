@@ -7,6 +7,8 @@ const GAMES = {
   m4l: { n: 5, min: 1, max: 58, bonus: [1, 5] }, xo: { n: 8, teams: true }, nj6: { n: 6, min: 1, max: 46 },
   la: { n: 5, min: 1, max: 52, bonus: [1, 10] }, de5: { n: 5, min: 0, max: 9, digits: true },
   jc5: { n: 5, min: 1, max: 45 }, th: { n: 5, min: 1, max: 30 }, mw: { n: 6, min: 1, max: 35 },
+  d3: { n: 3, min: 0, max: 9, digits: true }, d4: { n: 4, min: 0, max: 9, digits: true }, n3: { n: 3, min: 0, max: 9, digits: true }, n4: { n: 4, min: 0, max: 9, digits: true },
+  p2: { n: 2, min: 0, max: 9, digits: true }, p3: { n: 3, min: 0, max: 9, digits: true }, p4: { n: 4, min: 0, max: 9, digits: true }, p5: { n: 5, min: 0, max: 9, digits: true },
 };
 const TEAMS = new Set(["ARI","ATL","BAL","BUF","CAR","CHI","CIN","CLE","DAL","DEN","DET","GB","HOU","IND","JAX","KC","LAC","LAR","LV","MIA","MIN","NE","NO","NYG","NYJ","PHI","PIT","SEA","SF","TB","TEN","WAS"]);
 const MAX = 300;
@@ -23,7 +25,7 @@ function clean(p) {
   let bonus = null;
   if (g.bonus) { bonus = Number(p.bonus); if (!Number.isInteger(bonus) || bonus < g.bonus[0] || bonus > g.bonus[1]) return null; }
   const draw = /^\d{4}-\d{2}-\d{2}$/.test(String(p.draw || "")) ? String(p.draw) : null;
-  const session = p.session === "Day" || p.session === "Night" ? p.session : null;
+  const session = ["Day", "Night", "Midday", "Evening"].includes(p.session) ? p.session : null;
   const id = String(p.id || "").replace(/[^a-z0-9]/gi, "").slice(0, 40);
   if (!id) return null;
   const dp = p.game === "pb" ? p.dp !== false : undefined;
