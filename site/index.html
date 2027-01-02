@@ -682,7 +682,7 @@ function renderLast(){const el=$('sLast');if(!el)return;if(HASC){el.innerHTML=''
  ${nw.length?`<p class="note" style="margin:6px 0 2px"><b>From news, unconfirmed:</b></p><ul class="note" style="margin:0;padding-left:18px">${nw.map(x=>`<li><a href="${esc(x.link)}" target="_blank" rel="noopener">${esc(String(x.title).slice(0,200))}</a>${x.source?' ('+esc(String(x.source).slice(0,80))+')':''}</li>`).join('')}</ul>`:''}
  ${src.length?`<p class="note">Official source: ${src.map(u=>`<a href="${esc(u)}" target="_blank" rel="noopener">${esc(hostOf(u))}</a>`).join(' ')}</p>`:''}`}
 // ---------- Extra views: All tickets, Spend vs won, Alerts (website); tabs that sit after the game tabs ----------
-const VIEWS=[{id:'_daily',name:'Daily games'},{id:'_tix',name:'My scanned tickets'},{id:'_spend',name:'Spend vs won'},{id:'_cross',name:'Cross-game check'},{id:'_alerts',name:'Alerts'}];
+const VIEWS=[{id:'_open',name:'Picks to play'},{id:'_daily',name:'Daily games'},{id:'_tix',name:'My scanned tickets'},{id:'_spend',name:'Spend vs won'},{id:'_cross',name:'Cross-game check'},{id:'_alerts',name:'Alerts'}];
 const isView=id=>VIEWS.some(v=>v.id===id);
 const P_=()=>window.LP_PRIZES;
 function drawFor(gid,date,session){const g=GM[gid];if(!g)return null;const d=draws(g).find(x=>x.date===date&&(!session||!x.session||x.session===session));if(!d)return null;const gd=gameData(gid);const pz=(gd.prizes||{})[date];return Object.assign({},d,pz?{prizes:pz.prizes,bullseye:pz.bullseye}:{})}
@@ -699,7 +699,7 @@ function mmMultHtml(p){return `<br>Multiplier on this play: ${p.mmx?`<b>${esc(p.
 function ticketCost(p){if(typeof p.cost==='number'&&p.cost>=0)return p.cost;return P_()?P_().playCost(p.game,p):0}
 function purchased(){return Object.values(S.picks).filter(p=>p.purchased&&GM[p.game])}
 function renderView(){const el=$('sView');if(!el)return;const v=S.tab;
- if(v==='_tix')el.innerHTML=tixHtml();else if(v==='_spend')el.innerHTML=spendHtml();else if(v==='_daily')el.innerHTML=dailyHtml();else if(v==='_cross')el.innerHTML=crossHtml();else if(v==='_alerts')el.innerHTML=alertsHtml();else el.innerHTML=''}
+ if(v==='_tix')el.innerHTML=tixHtml();else if(v==='_spend')el.innerHTML=spendHtml();else if(v==='_daily')el.innerHTML=dailyHtml();else if(v==='_open')el.innerHTML=openHtml();else if(v==='_cross')el.innerHTML=crossHtml();else if(v==='_alerts')el.innerHTML=alertsHtml();else el.innerHTML=''}
 function tixHtml(){const ps=purchased();
  if(!ps.length)return `<h2>My scanned tickets</h2><p class="empty">No scanned tickets yet. Open a game, scan a ticket screenshot, and it shows up here with what it won.</p>`;
  const bday=p=>p.bought||p.drawDate||'';const byDay={};ps.forEach(p=>{(byDay[bday(p)]=byDay[bday(p)]||[]).push(p)});
@@ -821,6 +821,23 @@ function amtOf(s){s=String(s||'').toUpperCase();let m=s.match(/\$\s*(\d*\.\d{2}|
 function digitLine(g,raw){const l=String(raw||'').toUpperCase().replace(/\$\s*\d*\.?\d+/g,' ').replace(/\d+\s*(?:¢|CENTS)/g,' ').replace(/\d{1,2}:\d{2}/g,' ').replace(/\d{1,2}\/\d{1,2}\/\d{2,4}/g,' ');
  const m=l.match(new RegExp('(?:^|[^\\d])(\\d(?:[ ]?\\d){'+(g.n-1)+'})(?![ ]?\\d)'));if(!m)return null;const d=m[1].replace(/\s/g,'').split('');
  const bet=betOf(raw),amt=amtOf(raw);return d.join(' ')+(bet?' '+bet:'')+(amt?' $'+amt.toFixed(2):'')}
+function sesOf(g,ses){return (ses&&g.ses.find(x=>x.nm===ses||x.nm===sessFor(g,ses)))||g.ses[0]}
+function dayMs(iso){const[y,m,d]=iso.split('-').map(Number);return Date.UTC(y,m-1,d)}
+function drawAfter(g,ms){const st=stateOf(g);const day0=Math.floor(ms/864e5);for(let k=0;k<9;k++){const day=day0+k;if(!(g.days||[]).includes(new Date(day*864e5).getUTCDay()))continue;for(const se of g.ses){const c=day*864e5+mins(cutFor(g,se,st))*6e4;if(c>ms)return{date:isoDay(day*864e5),session:se.nm||null,drawAt:day*864e5+mins(se.t)*6e4,cutAt:c}}}return null}
+function numKey(g,main,bonus){const n=v=>/^\d+$/.test(String(v))?String(Number(v)):String(v);const m=(main||[]).map(n);return (g.kind==='digits'?m.join(','):m.slice().sort().join(','))+'|'+(g.bonus&&bonus!=null&&bonus!==''?n(bonus):'')}
+function pickBought(g,main,bonus,date,ses,after){const k=numKey(g,main,bonus);return purchased().some(p=>p.game===g.id&&p.drawDate&&numKey(g,p.main,p.bonus)===k&&(after?p.drawDate>=date:p.drawDate===date&&(!ses||!p.session||p.session===ses)))}
+function drawn(g,date,ses){return draws(g).some(d=>d.date===date&&(!ses||!d.session||d.session===ses))}
+function openPicks(){const now=etWall();const out=[];
+ ((NP&&NP.picks)||[]).forEach(x=>{const g=GM[x.game];if(!g||!Array.isArray(x.main)||x.main.length!==g.n||!/^\d{4}-\d{2}-\d{2}$/.test(x.draw||''))return;const se=sesOf(g,x.session);const ses=g.ses.length>1?(se.nm||null):null;const day=dayMs(x.draw);const drawAt=day+mins(se.t)*6e4;if(drawAt<=now||drawn(g,x.draw,ses))return;if(pickBought(g,x.main,x.bonus,x.draw,ses,false))return;out.push({g,main:x.main,bonus:x.bonus,date:x.draw,session:ses,drawAt,cutAt:day+mins(cutFor(g,se,stateOf(g)))*6e4,src:'Oracle Pick',name:x.name||''})});
+ Object.values(S.picks).forEach(p=>{if(p.purchased||npHas(p.id))return;const g=GM[p.game];if(!g||!Array.isArray(p.main)||p.main.length!==g.n)return;let d;if(/^\d{4}-\d{2}-\d{2}$/.test(p.drawDate||'')){const se=sesOf(g,p.session);const day=dayMs(p.drawDate);d={date:p.drawDate,session:g.ses.length>1?(se.nm||null):null,drawAt:day+mins(se.t)*6e4,cutAt:day+mins(cutFor(g,se,stateOf(g)))*6e4}}else d=drawAfter(g,etWall(new Date(Number(p.created)||0)));if(!d||d.drawAt<=now||drawn(g,d.date,d.session))return;if(pickBought(g,p.main,p.bonus,d.date,d.session,true))return;out.push({g,main:p.main,bonus:p.bonus,date:d.date,session:d.session,drawAt:d.drawAt,cutAt:d.cutAt,src:'Your pick',name:p.name||''})});
+ return out.sort((a,b)=>a.drawAt-b.drawAt||a.g.name.localeCompare(b.g.name))}
+function openHtml(){const ps=openPicks();const now=etWall();
+ let h=`<h2>Picks to play <span class="note" style="font:400 15px Inter">(${ps.length})</span></h2><p class="note" style="margin-top:0">Every pick, across all games, for a draw that hasn't happened yet and that you haven't scanned a ticket for. A pick drops off once its draw happens, or once you scan a ticket with the same numbers for that draw.</p>`;
+ if(NP===null)h+='<p class="note">Loading Oracle Picks…</p>';else if(SB.on&&NPLOCK)h+='<p class="note">Oracle Picks show here once Nick approves your account. Your own picks are listed below.</p>';
+ if(!ps.length)return h+'<p class="empty">Nothing waiting. Every pick has been scanned or its draw has passed.</p>';
+ const groups=[];ps.forEach(x=>{const k=x.g.id+'|'+x.date+'|'+(x.session||'');let gr=groups.find(y=>y.k===k);if(!gr){gr={k,x,items:[]};groups.push(gr)}gr.items.push(x)});
+ return h+groups.map(({x,items})=>{const g=x.g;const se=sesOf(g,x.session);const cut=x.cutAt>now?`sales close in ${leftStr(x.cutAt-now)}`:'sales closed, draw still to come';
+  return `<div class="pick" style="margin:10px 0"><div class="row" style="justify-content:space-between;align-items:center"><div><b>${esc(g.name)}</b><br><span class="note">${esc(dLabel(x.date))}${x.session?' '+esc(x.session):''} draw at ${fmtTime(se.t)} ET, ${cut}</span></div><button class="btn sm" type="button" data-tab="${g.id}">Open</button></div><div class="draws">${items.map(y=>`<div class="dr" style="cursor:default;padding:6px 10px"><span class="d">${esc(y.src)}${y.name?'<br>'+esc(y.name):''}</span>${ballsHtml(g,y.main,g.bonus?y.bonus:null)}</div>`).join('')}</div></div>`}).join('')}
 function dailyCard(g){const nd=nextDraw(g);const ds=draws(g).slice(0,4);const mine=purchased().filter(p=>p.game===g.id).sort((a,b)=>String(b.drawDate||'').localeCompare(String(a.drawDate||''))||(b.created||0)-(a.created||0));
  const m=P_()?P_().money:(v=>'$'+v);let spent=0,won=0;mine.forEach(p=>{spent+=ticketCost(p);ticketResults(p).forEach(o=>{if(o.r&&o.r.amount>0)won+=o.r.amount})});
  const nx=nd?`${nd.closed?'Sales closed for':'Next:'} ${esc(dayLabel(nd.drawAt))} ${esc(nd.se.nm||'')} draw at ${fmtTime(nd.se.t)} ET${nd.closed?'':`, sales close in ${leftStr(nd.left)}`}`:'';
