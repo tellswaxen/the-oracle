@@ -519,6 +519,12 @@ export async function refresh(store, ids) {
       for (const k of ["jackpot", "cash", "draw", "winners", "video"]) if (g[k] == null && o[k] != null) { g[k] = o[k]; g.stale = true; }
       if (g.status === "error" && g.jackpot) g.status = "stale";
     }
+    // Games whose reader only gives the latest draw keep a short history, so older draws keep their multiplier.
+    if (g.draw && !Array.isArray(g.draws)) {
+      const h = (o && Array.isArray(o.hist) ? o.hist : []).filter((x) => x && x.date !== g.draw.date);
+      g.hist = [g.draw, ...h].slice(0, 20);
+      g.draws = g.hist;
+    }
     if (o && g.draw && o.draw && g.draw.date !== o.draw.date && o.jackpot) g.drawJackpot = o.jackpot;
     else if (o && o.drawJackpot && g.draw && o.draw && g.draw.date === o.draw.date) g.drawJackpot = o.drawJackpot;
     g.readAt = g.stale && o ? o.readAt || now : now;

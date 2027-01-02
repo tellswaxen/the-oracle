@@ -46,7 +46,8 @@ export default async () => {
         const id = `w:${t.id}:${gid}:${t.draw}`;
         if (sent[id]) continue;
         sent[id] = now;
-        const r = P.prizeFor(gid, t, d);
+        const dd = gid === "mm" && !(d.multiplier || d.mult) && t.mmx ? { ...d, multiplier: t.mmx + "x" } : d;
+        const r = P.prizeFor(gid, t, dd);
         if (!r || !r.won) continue;
         const day = (sent[`day:${t.draw}`] && typeof sent[`day:${t.draw}`] === "object") ? sent[`day:${t.draw}`] : { at: now, total: 0, items: [] };
         const big = r.amount == null;
@@ -56,6 +57,24 @@ export default async () => {
         sent[`day:${t.draw}`] = day;
         days[t.draw] = day;
       }
+    }
+    // Multi-Win Lotto: the prize for the total matched across a play's 3 lines, counted once per play.
+    const plays = {};
+    for (const t of dev.tickets || []) if (t.game === "mw" && t.tkt) (plays[t.tkt + "|" + t.draw] = plays[t.tkt + "|" + t.draw] || []).push(t);
+    for (const [k, list] of Object.entries(plays)) {
+      const g = live.mw; const d = g && g.draw;
+      if (list.length !== 3 || !d || d.date !== list[0].draw) continue;
+      const id = `c:${k}`;
+      if (sent[id]) continue;
+      sent[id] = now;
+      const set = new Set((d.main || []).map(Number));
+      const tot = list.reduce((s, t) => s + t.main.map(Number).filter((v) => set.has(v)).length, 0);
+      const a = P.comboFor ? P.comboFor("mw", tot) : 0;
+      if (!a) continue;
+      const day = (sent[`day:${d.date}`] && typeof sent[`day:${d.date}`] === "object") ? sent[`day:${d.date}`] : { at: now, total: 0, items: [] };
+      day.items.push({ g: "mw", a, big: false, jp: false, text: `${P.money(a)} (all 3 lines)` });
+      day.total += a; day.at = now;
+      sent[`day:${d.date}`] = day; days[d.date] = day;
     }
     for (const [date, day] of Object.entries(days)) {
       const jp = day.items.some((x) => x.jp), top = day.items.some((x) => x.big && !x.jp);

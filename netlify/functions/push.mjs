@@ -25,6 +25,7 @@ function cleanTickets(a) {
   return (Array.isArray(a) ? a : []).slice(0, 300).filter((t) => t && GAMES.has(t.game) && isDate(t.draw) && Array.isArray(t.main) && t.main.length <= 8).map((t) => ({
     id: String(t.id || "").replace(/[^a-z0-9]/gi, "").slice(0, 40), game: t.game, draw: t.draw,
     main: t.main.map((v) => (typeof v === "number" ? v : String(v).slice(0, 3))), bonus: t.bonus == null ? null : Number(t.bonus), mult: !!t.mult, dp: !!t.dp,
+    mmx: Number(t.mmx) >= 2 && Number(t.mmx) <= 10 ? Number(t.mmx) : null, tkt: t.tkt ? String(t.tkt).replace(/[^a-z0-9-]/gi, "").slice(0, 50) : null,
   }));
 }
 
